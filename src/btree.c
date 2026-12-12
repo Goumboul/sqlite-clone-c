@@ -10,6 +10,11 @@ uint32_t *leaf_node_num_cells(void *node)
     return (uint32_t *)((char *)node + LEAF_NODE_NUM_CELLS_OFFSET);
 }
 
+uint32_t *leaf_node_next_leaf(void *node)
+{
+    return (uint32_t *)((char *)node + LEAF_NODE_NEXT_LEAF_OFFSET);
+}
+
 void *leaf_node_cell(void *node, uint32_t cell_num)
 {
     return (char *)node + LEAF_NODE_HEADER_SIZE
@@ -92,6 +97,7 @@ void initialize_leaf_node(void *node)
     set_node_type(node, NODE_LEAF);
     set_node_root(node, false);
     *leaf_node_num_cells(node) = 0;
+    *leaf_node_next_leaf(node) = 0; /* 0 means no sibling */
 }
 
 static void initialize_internal_node(void *node)
@@ -217,6 +223,10 @@ static void leaf_node_split_and_insert(Cursor *cursor, uint32_t key,
     uint32_t new_page_num = get_unused_page_num(cursor->table->pager);
     void *new_node = pager_get_page(cursor->table->pager, new_page_num);
     initialize_leaf_node(new_node);
+
+    /* Link the new leaf into the sibling chain right after the old one. */
+    *leaf_node_next_leaf(new_node) = *leaf_node_next_leaf(old_node);
+    *leaf_node_next_leaf(old_node) = new_page_num;
 
     /*
      * Distribute the existing cells and the new one between the two nodes.

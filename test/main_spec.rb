@@ -158,9 +158,9 @@ describe 'database' do
       'db > Constants:',
       'ROW_SIZE: 293',
       'COMMON_NODE_HEADER_SIZE: 6',
-      'LEAF_NODE_HEADER_SIZE: 10',
+      'LEAF_NODE_HEADER_SIZE: 14',
       'LEAF_NODE_CELL_SIZE: 297',
-      'LEAF_NODE_SPACE_FOR_CELLS: 4086',
+      'LEAF_NODE_SPACE_FOR_CELLS: 4082',
       'LEAF_NODE_MAX_CELLS: 13',
       'db > ',
     ])
@@ -219,6 +219,19 @@ describe 'database' do
       'db > Executed.',
       'db > ',
     ])
+  end
+
+  it 'selects every row across the leaves of a multi-level btree' do
+    script = (1..15).map do |i|
+      "insert #{i} user#{i} person#{i}@example.com"
+    end
+    script << 'select'
+    script << '.exit'
+    result = run_script(script)
+
+    rows = result.grep(/\(\d+, user\d+, person\d+@example\.com\)/)
+    ids = rows.map { |row| row[/\((\d+),/, 1].to_i }
+    expect(ids).to eq((1..15).to_a)
   end
 
   it 'detects duplicate keys through a multi-level btree' do
