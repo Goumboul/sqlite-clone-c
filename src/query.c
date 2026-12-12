@@ -21,6 +21,14 @@ static ExecuteStatus execute_insert(Query *query, Table *table)
         return EXECUTE_DUPLICATE_KEY;
     }
 
+    /* A full leaf needs new pages; refuse before modifying anything. */
+    if (num_cells >= LEAF_NODE_MAX_CELLS
+        && table->pager->num_pages + btree_insert_page_budget(table)
+               > TABLE_MAX_PAGES) {
+        free(cursor);
+        return EXECUTE_TABLE_FULL;
+    }
+
     leaf_node_insert(cursor, key_to_insert, &query->row);
 
     free(cursor);

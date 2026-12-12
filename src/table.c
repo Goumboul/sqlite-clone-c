@@ -40,26 +40,13 @@ void table_close(Table *table)
     free(table);
 }
 
-static Cursor *cursor_create(Table *table)
-{
-    Cursor *cursor = malloc(sizeof(Cursor));
-
-    if (cursor == NULL) {
-        perror("malloc");
-        exit(EXIT_FAILURE);
-    }
-    cursor->table = table;
-    return cursor;
-}
-
 Cursor *table_start(Table *table)
 {
-    Cursor *cursor = cursor_create(table);
-    void *root_node = pager_get_page(table->pager, table->root_page_num);
+    /* The smallest key lives in the leftmost leaf, so search for key 0. */
+    Cursor *cursor = table_find(table, 0);
+    void *node = pager_get_page(table->pager, cursor->page_num);
 
-    cursor->page_num = table->root_page_num;
-    cursor->cell_num = 0;
-    cursor->end_of_table = (*leaf_node_num_cells(root_node) == 0);
+    cursor->end_of_table = (*leaf_node_num_cells(node) == 0);
     return cursor;
 }
 
@@ -69,14 +56,7 @@ Cursor *table_start(Table *table)
  */
 Cursor *table_find(Table *table, uint32_t key)
 {
-    uint32_t root_page_num = table->root_page_num;
-    void *root_node = pager_get_page(table->pager, root_page_num);
-
-    if (get_node_type(root_node) == NODE_LEAF) {
-        return leaf_node_find(table, root_page_num, key);
-    }
-    printf("Need to implement searching an internal node\n");
-    exit(EXIT_FAILURE);
+    return node_find(table, table->root_page_num, key);
 }
 
 void *cursor_value(Cursor *cursor)
@@ -91,6 +71,12 @@ void cursor_advance(Cursor *cursor)
 
     cursor->cell_num += 1;
     if (cursor->cell_num >= *leaf_node_num_cells(node)) {
-        cursor->end_of_table = true;
+        uint32_t next_page_num = *leaf_node_next_leaf(node);
+        if (next_page_num == 0) {
+            cursor->end_of_table = true;
+        } else {
+            cursor->page_num = next_page_num;
+            cursor->cell_num = 0;
+        }
     }
 }

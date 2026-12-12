@@ -43,16 +43,16 @@ describe 'database' do
     ])
   end
 
-  # Disabled until leaf node splitting is implemented: a single leaf node
-  # holds only 13 rows for now, so this test would fail at row 14.
-  # it 'prints error message when table is full' do
-  #   script = (1..(TABLE_MAX_ROWS + 1)).map do |i|
-  #     "insert #{i} user#{i} person#{i}@example.com"
-  #   end
-  #   script << '.exit'
-  #   result = run_script(script)
-  #   expect(result[-2]).to eq('db > Error: Table full.')
-  # end
+  it 'prints error message when table is full' do
+    script = (1..1500).map do |i|
+      "insert #{i} user#{i} person#{i}@example.com"
+    end
+    script << '.exit'
+    result = run_script(script)
+
+    expect(result).to include('db > Error: Table full.')
+    expect(result.grep(/out of bounds/)).to be_empty
+  end
 
   it 'allows inserting strings that are the maximum length' do
     long_username = 'a' * 32
@@ -158,9 +158,9 @@ describe 'database' do
       'db > Constants:',
       'ROW_SIZE: 293',
       'COMMON_NODE_HEADER_SIZE: 6',
-      'LEAF_NODE_HEADER_SIZE: 10',
+      'LEAF_NODE_HEADER_SIZE: 14',
       'LEAF_NODE_CELL_SIZE: 297',
-      'LEAF_NODE_SPACE_FOR_CELLS: 4086',
+      'LEAF_NODE_SPACE_FOR_CELLS: 4082',
       'LEAF_NODE_MAX_CELLS: 13',
       'db > ',
     ])
@@ -216,8 +216,100 @@ describe 'database' do
       '    - 12',
       '    - 13',
       '    - 14',
-      'db > Need to implement searching an internal node',
+      'db > Executed.',
+      'db > ',
     ])
+  end
+
+  it 'allows printing out the structure of a 4-leaf-node btree' do
+    keys = [18, 7, 10, 29, 23, 4, 14, 30, 15, 26, 22, 19, 2, 1, 21, 11, 6,
+            20, 5, 8, 9, 3, 12, 27, 17, 16, 13, 24, 25, 28]
+    script = keys.map { |k| "insert #{k} user#{k} person#{k}@example.com" }
+    script << '.btree'
+    script << '.exit'
+    result = run_script(script)
+
+    expect(result.last(40)).to eq([
+      'db > Tree:',
+      '- internal (size 3)',
+      '  - leaf (size 7)',
+      *(1..7).map { |i| "    - #{i}" },
+      '  - key 7',
+      '  - leaf (size 8)',
+      *(8..15).map { |i| "    - #{i}" },
+      '  - key 15',
+      '  - leaf (size 7)',
+      *(16..22).map { |i| "    - #{i}" },
+      '  - key 22',
+      '  - leaf (size 8)',
+      *(23..30).map { |i| "    - #{i}" },
+      'db > ',
+    ])
+  end
+
+  it 'allows printing out the structure of a 7-leaf-node btree' do
+    keys = [58, 56, 8, 54, 77, 7, 25, 71, 13, 22, 53, 51, 59, 32, 36, 79,
+            10, 33, 20, 4, 35, 76, 49, 24, 70, 48, 39, 15, 47, 30, 86, 31,
+            68, 37, 66, 63, 40, 78, 19, 46, 14, 81, 72, 6, 50, 85, 67, 2,
+            55, 69, 5, 65, 52, 1, 29, 9, 43, 75, 21, 82, 12, 18, 60, 44]
+    script = keys.map { |k| "insert #{k} user#{k} person#{k}@example.com" }
+    script << '.btree'
+    script << '.exit'
+    result = run_script(script)
+
+    start = result.index('db > Tree:')
+    expect(result[start..]).to eq([
+      'db > Tree:',
+      '- internal (size 1)',
+      '  - internal (size 2)',
+      '    - leaf (size 7)',
+      *[1, 2, 4, 5, 6, 7, 8].map { |i| "      - #{i}" },
+      '    - key 8',
+      '    - leaf (size 11)',
+      *[9, 10, 12, 13, 14, 15, 18, 19, 20, 21, 22].map { |i| "      - #{i}" },
+      '    - key 22',
+      '    - leaf (size 8)',
+      *[24, 25, 29, 30, 31, 32, 33, 35].map { |i| "      - #{i}" },
+      '  - key 35',
+      '  - internal (size 3)',
+      '    - leaf (size 12)',
+      *[36, 37, 39, 40, 43, 44, 46, 47, 48, 49, 50, 51].map { |i| "      - #{i}" },
+      '    - key 51',
+      '    - leaf (size 11)',
+      *[52, 53, 54, 55, 56, 58, 59, 60, 63, 65, 66].map { |i| "      - #{i}" },
+      '    - key 66',
+      '    - leaf (size 7)',
+      *[67, 68, 69, 70, 71, 72, 75].map { |i| "      - #{i}" },
+      '    - key 75',
+      '    - leaf (size 8)',
+      *[76, 77, 78, 79, 81, 82, 85, 86].map { |i| "      - #{i}" },
+      'db > ',
+    ])
+  end
+
+  it 'selects every row across the leaves of a multi-level btree' do
+    script = (1..15).map do |i|
+      "insert #{i} user#{i} person#{i}@example.com"
+    end
+    script << 'select'
+    script << '.exit'
+    result = run_script(script)
+
+    rows = result.grep(/\(\d+, user\d+, person\d+@example\.com\)/)
+    ids = rows.map { |row| row[/\((\d+),/, 1].to_i }
+    expect(ids).to eq((1..15).to_a)
+  end
+
+  it 'detects duplicate keys through a multi-level btree' do
+    script = (1..15).map do |i|
+      "insert #{i} user#{i} person#{i}@example.com"
+    end
+    script << 'insert 15 user15 person15@example.com'
+    script << 'insert 3 user3 person3@example.com'
+    script << '.exit'
+    result = run_script(script)
+
+    expect(result.count('db > Error: Duplicate key.')).to eq(2)
   end
 
   it 'prints an error message if there is a duplicate id' do
