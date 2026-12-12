@@ -17,15 +17,12 @@ describe 'database' do
 
       pipe.close_write
 
-      # Read entire output
       raw_output = pipe.gets(nil)
     end
     raw_output.split("\n")
   end
 
-  # Mirrors src/row.h: ROW_SIZE = 4 (id) + 33 (username) + 256 (email) = 293
   ROW_SIZE = 4 + 33 + 256
-  # Mirrors src/table.h: PAGE_SIZE / ROW_SIZE rows per page, 100 pages
   ROWS_PER_PAGE = 4096 / ROW_SIZE
   TABLE_MAX_ROWS = ROWS_PER_PAGE * 100
 
@@ -127,25 +124,6 @@ describe 'database' do
       'db > ',
     ])
   end
-
-  # Disabled until leaf node splitting is implemented: 30 rows do not fit in
-  # a single leaf node (13 rows max), so this test would fail.
-  # it 'keeps data across several pages after closing the connection' do
-  #   row_count = 30
-  #   inserts = (1..row_count).map do |i|
-  #     "insert #{i} user#{i} person#{i}@example.com"
-  #   end
-  #   result1 = run_script(inserts + ['.exit'])
-  #   expect(result1.last).to eq('db > ')
-  #   expect(result1.count('db > Executed.')).to eq(row_count)
-  #
-  #   result2 = run_script(['select', '.exit'])
-  #   expected_rows = (1..row_count).map do |i|
-  #     "(#{i}, user#{i}, person#{i}@example.com)"
-  #   end
-  #   expected_rows[0] = "db > #{expected_rows[0]}"
-  #   expect(result2).to eq(expected_rows + ['Executed.', 'db > '])
-  # end
 
   it 'prints constants' do
     script = [
