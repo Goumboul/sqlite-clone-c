@@ -5,10 +5,6 @@
 
 #include "btree.h"
 
-/* ------------------------------------------------------------------------
- * Raw node access
- * ------------------------------------------------------------------------ */
-
 static void *at(void *base, size_t offset)
 {
     return (char *)base + offset;
@@ -51,13 +47,9 @@ static uint32_t *node_parent(void *node)
 
 static uint32_t get_unused_page_num(Pager *pager)
 {
-    /* Pages are only appended for now, so the next free page is num_pages. */
+
     return pager->num_pages;
 }
-
-/* ------------------------------------------------------------------------
- * Leaf node layout
- * ------------------------------------------------------------------------ */
 
 uint32_t *leaf_node_num_cells(void *node)
 {
@@ -89,12 +81,8 @@ void initialize_leaf_node(void *node)
     set_node_type(node, NODE_LEAF);
     set_node_root(node, false);
     *leaf_node_num_cells(node) = 0;
-    *leaf_node_next_leaf(node) = 0; /* 0 means no sibling */
+    *leaf_node_next_leaf(node) = 0;
 }
-
-/* ------------------------------------------------------------------------
- * Internal node layout
- * ------------------------------------------------------------------------ */
 
 static uint32_t *internal_node_num_keys(void *node)
 {
@@ -106,7 +94,6 @@ static uint32_t *internal_node_right_child(void *node)
     return node_u32(node, INTERNAL_NODE_RIGHT_CHILD_OFFSET);
 }
 
-/* Each cell is a child page number followed by its key. */
 static uint32_t *internal_node_cell(void *node, uint32_t cell_num)
 {
     return node_u32(node, INTERNAL_NODE_HEADER_SIZE
@@ -118,10 +105,6 @@ static uint32_t *internal_node_key(void *node, uint32_t key_num)
     return at(internal_node_cell(node, key_num), INTERNAL_NODE_CHILD_SIZE);
 }
 
-/*
- * Slot holding the page number of child `child_num`. Slot `num_keys` is the
- * right child. Use this for writes: the slot may not have been written yet.
- */
 static uint32_t *internal_node_child_slot(void *node, uint32_t child_num)
 {
     uint32_t num_keys = *internal_node_num_keys(node);
@@ -137,7 +120,6 @@ static uint32_t *internal_node_child_slot(void *node, uint32_t child_num)
     return internal_node_cell(node, child_num);
 }
 
-/* Page number of a child that must exist. Use this for reads. */
 static uint32_t internal_node_child_page(void *node, uint32_t child_num)
 {
     uint32_t page_num = *internal_node_child_slot(node, child_num);
@@ -156,17 +138,10 @@ static void initialize_internal_node(void *node)
     set_node_type(node, NODE_INTERNAL);
     set_node_root(node, false);
     *internal_node_num_keys(node) = 0;
-    /*
-     * Must be set explicitly: page 0 is the root, so a stray 0 here would
-     * make this node the parent of the root.
-     */
+
     *internal_node_right_child(node) = INVALID_PAGE_NUM;
 }
 
-/*
- * Index of the child that may contain `key`. Each key is the maximum of the
- * child on its left, so pick the first key >= `key`, or the right child.
- */
 static uint32_t internal_node_find_child(void *node, uint32_t key)
 {
     uint32_t low = 0;
@@ -183,11 +158,6 @@ static uint32_t internal_node_find_child(void *node, uint32_t key)
     return low;
 }
 
-/* ------------------------------------------------------------------------
- * Search
- * ------------------------------------------------------------------------ */
-
-/* Binary search over the sorted cells: the match, or the insertion point. */
 static uint32_t leaf_search_index(void *node, uint32_t key)
 {
     uint32_t low = 0;
@@ -247,14 +217,6 @@ Cursor *node_find(Table *table, uint32_t page_num, uint32_t key)
     return node_find(table, child_page, key);
 }
 
-/* ------------------------------------------------------------------------
- * Keys and parent links
- * ------------------------------------------------------------------------ */
-
-/*
- * An internal node's key is the maximum of the subtree to its left, which may
- * be deep, so for internal nodes follow right children down to a leaf.
- */
 static uint32_t get_node_max_key(Pager *pager, void *node)
 {
     if (get_node_type(node) == NODE_LEAF) {
@@ -269,21 +231,12 @@ static void set_parent(Pager *pager, uint32_t child_page, uint32_t parent_page)
     *node_parent(pager_get_page(pager, child_page)) = parent_page;
 }
 
-/*
- * The child does not know its own page number, but its maximum key can be
- * found in the parent, so use that to locate the cell to update.
- */
 static void update_internal_node_key(void *node, uint32_t old_key,
                                      uint32_t new_key)
 {
     *internal_node_key(node, internal_node_find_child(node, old_key)) = new_key;
 }
 
-/* ------------------------------------------------------------------------
- * Root creation
- * ------------------------------------------------------------------------ */
-
-/* Re-point the children of an internal node at `new_parent_page`. */
 static void adopt_children(Table *table, void *node, uint32_t new_parent_page)
 {
     uint32_t num_keys = *internal_node_num_keys(node);
@@ -296,10 +249,6 @@ static void adopt_children(Table *table, void *node, uint32_t new_parent_page)
                new_parent_page);
 }
 
-/*
- * The root page is kept at page 0. Its current contents move to a new left
- * child, and the root becomes an internal node with two children.
- */
 static void create_new_root(Table *table, uint32_t right_child_page_num)
 {
     Pager *pager = table->pager;
@@ -330,11 +279,6 @@ static void create_new_root(Table *table, uint32_t right_child_page_num)
     *node_parent(right_child) = table->root_page_num;
 }
 
-/* ------------------------------------------------------------------------
- * Internal node insertion and splitting
- * ------------------------------------------------------------------------ */
-
-/* The new child is above every key: the old right child becomes a cell. */
 static void internal_node_append_rightmost(Table *table, void *parent,
                                            uint32_t old_right_page,
                                            uint32_t new_right_page)
@@ -349,7 +293,6 @@ static void internal_node_append_rightmost(Table *table, void *parent,
     *internal_node_right_child(parent) = new_right_page;
 }
 
-/* Shift cells from `index` onwards one slot right, then write the new cell. */
 static void internal_node_insert_cell(void *parent, uint32_t index,
                                       uint32_t child_page,
                                       uint32_t child_max_key)
@@ -369,7 +312,6 @@ static void internal_node_split_and_insert(Table *table,
                                            uint32_t parent_page_num,
                                            uint32_t child_page_num);
 
-/* Add a child/key pair to the parent for the given child page. */
 static void internal_node_insert(Table *table, uint32_t parent_page_num,
                                  uint32_t child_page_num)
 {
@@ -401,7 +343,6 @@ static void internal_node_insert(Table *table, uint32_t parent_page_num,
     }
 }
 
-/* Move the right child and the keys above the middle into the sibling. */
 static void internal_node_move_upper_half(Table *table, void *node,
                                           uint32_t sibling_page)
 {
@@ -418,10 +359,6 @@ static void internal_node_move_upper_half(Table *table, void *node,
     }
 }
 
-/*
- * After the upper half has moved, the child just before the middle key becomes
- * the right child. The middle key itself is dropped.
- */
 static void internal_node_promote_middle_child(void *node)
 {
     uint32_t *num_keys = internal_node_num_keys(node);
@@ -431,24 +368,13 @@ static void internal_node_promote_middle_child(void *node)
     (*num_keys)--;
 }
 
-/*
- * Split a full internal node. The old node keeps the lower keys, a new
- * sibling takes the upper ones, and the pending child goes to whichever half
- * covers its key. The node's key in its parent is refreshed and the sibling
- * is inserted into the parent, which may split in turn.
- */
-/* The pages taking part in one internal node split. */
 typedef struct {
-    uint32_t left_page;    /* node keeping the lower keys */
-    uint32_t sibling_page; /* new node taking the upper keys */
-    uint32_t parent_page;  /* node holding the left node's key */
+    uint32_t left_page;
+    uint32_t sibling_page;
+    uint32_t parent_page;
     bool splitting_root;
 } InternalSplit;
 
-/*
- * Splitting the root moves its contents into a new left child, so the node
- * to split is that child, and its parent is the root itself.
- */
 static InternalSplit internal_split_begin(Table *table, uint32_t node_page)
 {
     Pager *pager = table->pager;
@@ -471,10 +397,6 @@ static InternalSplit internal_split_begin(Table *table, uint32_t node_page)
     return split;
 }
 
-/*
- * Refresh the left node's key in its parent. A non-root sibling is then
- * inserted into the parent, which may split in turn.
- */
 static void internal_split_finish(Table *table, const InternalSplit *split,
                                   uint32_t left_old_max)
 {
@@ -489,10 +411,6 @@ static void internal_split_finish(Table *table, const InternalSplit *split,
     }
 }
 
-/*
- * Split a full internal node. The lower keys stay put, the upper ones move to
- * a new sibling, and the pending child goes to whichever half covers its key.
- */
 static void internal_node_split_and_insert(Table *table,
                                            uint32_t node_page,
                                            uint32_t child_page)
@@ -516,10 +434,6 @@ static void internal_node_split_and_insert(Table *table,
     internal_split_finish(table, &split, node_old_max);
 }
 
-/* ------------------------------------------------------------------------
- * Leaf node insertion and splitting
- * ------------------------------------------------------------------------ */
-
 static void leaf_write_cell(void *node, uint32_t cell_num, uint32_t key,
                             Row *value)
 {
@@ -527,11 +441,6 @@ static void leaf_write_cell(void *node, uint32_t cell_num, uint32_t key,
     serialize_row(value, leaf_node_value(node, cell_num));
 }
 
-/*
- * Fill the two halves of a split. The final layout is walked from the right so
- * that no cell is overwritten before it has been moved. Slot i holds the new
- * cell at `split_at`, old cell i-1 above it, and old cell i below it.
- */
 static void leaf_distribute_cells(void *old_node, void *new_node,
                                   int32_t split_at, uint32_t key, Row *value)
 {
@@ -587,7 +496,6 @@ static void leaf_node_split_and_insert(Cursor *cursor, uint32_t key,
     }
 }
 
-/* Make room at `cell_num` by shifting later cells one slot right. */
 static void leaf_shift_cells_right(void *node, uint32_t cell_num)
 {
     for (uint32_t i = *leaf_node_num_cells(node); i > cell_num; i--) {
@@ -621,10 +529,6 @@ uint32_t btree_insert_page_budget(Table *table)
     }
     return internal_levels + 2;
 }
-
-/* ------------------------------------------------------------------------
- * Debug output
- * ------------------------------------------------------------------------ */
 
 void print_constants(void)
 {

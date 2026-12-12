@@ -8,10 +8,6 @@
 #include "btree.h"
 #include "query.h"
 
-/* ------------------------------------------------------------------------
- * Executing queries
- * ------------------------------------------------------------------------ */
-
 static bool cursor_points_at_key(Cursor *cursor, uint32_t key)
 {
     void *node = pager_get_page(cursor->table->pager, cursor->page_num);
@@ -20,7 +16,6 @@ static bool cursor_points_at_key(Cursor *cursor, uint32_t key)
            && *leaf_node_key(node, cursor->cell_num) == key;
 }
 
-/* A leaf with room takes the row directly. A full one needs new pages. */
 static bool insert_fits(Cursor *cursor, Table *table)
 {
     void *node = pager_get_page(table->pager, cursor->page_num);
@@ -73,10 +68,6 @@ ExecuteStatus execute_query(Query *query, Table *table)
     return execute_insert(query, table);
 }
 
-/* ------------------------------------------------------------------------
- * Dot commands
- * ------------------------------------------------------------------------ */
-
 static void dot_exit(LineBuffer *line, Table *table)
 {
     table_close(table);
@@ -121,10 +112,6 @@ DotCommandStatus handle_dot_command(LineBuffer *line, Table *table)
     return DOT_COMMAND_UNKNOWN;
 }
 
-/* ------------------------------------------------------------------------
- * Compiling statements
- * ------------------------------------------------------------------------ */
-
 static CompileStatus parse_id(const char *text, uint32_t *id)
 {
     char *end = NULL;
@@ -146,7 +133,7 @@ static CompileStatus parse_id(const char *text, uint32_t *id)
 
 static CompileStatus compile_insert(LineBuffer *line, Query *query)
 {
-    strtok(line->buffer, " "); /* skip the "insert" keyword */
+    strtok(line->buffer, " ");
     char *id_text = strtok(NULL, " ");
     char *username = strtok(NULL, " ");
     char *email = strtok(NULL, " ");

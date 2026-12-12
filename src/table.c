@@ -17,7 +17,7 @@ Table *table_open(const char *filename)
     table->root_page_num = 0;
 
     if (pager->num_pages == 0) {
-        /* New database file: page 0 starts as an empty leaf node. */
+
         void *root_node = pager_get_page(pager, 0);
         initialize_leaf_node(root_node);
         set_node_root(root_node, true);
@@ -42,7 +42,7 @@ void table_close(Table *table)
 
 Cursor *table_start(Table *table)
 {
-    /* The smallest key lives in the leftmost leaf, so search for key 0. */
+
     Cursor *cursor = table_find(table, 0);
     void *node = pager_get_page(table->pager, cursor->page_num);
 
@@ -50,10 +50,6 @@ Cursor *table_start(Table *table)
     return cursor;
 }
 
-/*
- * Return the position of the key, or the position where it should be
- * inserted if it is not present.
- */
 Cursor *table_find(Table *table, uint32_t key)
 {
     return node_find(table, table->root_page_num, key);

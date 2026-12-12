@@ -39,7 +39,6 @@ static void read_page_from_file(Pager *pager, uint32_t page_num, void *page)
     }
 }
 
-/* Load a page from disk, or create it empty if it lies past the end. */
 static void *load_page(Pager *pager, uint32_t page_num)
 {
     void *page = allocate_page();
