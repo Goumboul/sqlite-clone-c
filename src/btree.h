@@ -75,6 +75,7 @@ void initialize_leaf_node(void *node);
 Cursor *leaf_node_find(Table *table, uint32_t page_num, uint32_t key);
 Cursor *node_find(Table *table, uint32_t page_num, uint32_t key);
 void leaf_node_insert(Cursor *cursor, uint32_t key, Row *value);
+uint32_t btree_insert_page_budget(Table *table);
 
 void print_constants(void);
 void print_tree(Pager *pager, uint32_t page_num, uint32_t indentation_level);

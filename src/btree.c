@@ -461,6 +461,23 @@ static void leaf_node_split_and_insert(Cursor *cursor, uint32_t key,
     }
 }
 
+/*
+ * Worst-case number of pages a leaf split can allocate: the new leaf, one new
+ * sibling per internal level on the insert path, and the new left child when
+ * the root itself has to split.
+ */
+uint32_t btree_insert_page_budget(Table *table)
+{
+    uint32_t internal_levels = 0;
+    void *node = pager_get_page(table->pager, table->root_page_num);
+
+    while (get_node_type(node) == NODE_INTERNAL) {
+        internal_levels++;
+        node = pager_get_page(table->pager, *internal_node_child(node, 0));
+    }
+    return internal_levels + 2;
+}
+
 void leaf_node_insert(Cursor *cursor, uint32_t key, Row *value)
 {
     void *node = pager_get_page(cursor->table->pager, cursor->page_num);

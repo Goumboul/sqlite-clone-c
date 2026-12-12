@@ -43,16 +43,16 @@ describe 'database' do
     ])
   end
 
-  # Disabled until leaf node splitting is implemented: a single leaf node
-  # holds only 13 rows for now, so this test would fail at row 14.
-  # it 'prints error message when table is full' do
-  #   script = (1..(TABLE_MAX_ROWS + 1)).map do |i|
-  #     "insert #{i} user#{i} person#{i}@example.com"
-  #   end
-  #   script << '.exit'
-  #   result = run_script(script)
-  #   expect(result[-2]).to eq('db > Error: Table full.')
-  # end
+  it 'prints error message when table is full' do
+    script = (1..1500).map do |i|
+      "insert #{i} user#{i} person#{i}@example.com"
+    end
+    script << '.exit'
+    result = run_script(script)
+
+    expect(result).to include('db > Error: Table full.')
+    expect(result.grep(/out of bounds/)).to be_empty
+  end
 
   it 'allows inserting strings that are the maximum length' do
     long_username = 'a' * 32
