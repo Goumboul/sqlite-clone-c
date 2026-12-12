@@ -39,11 +39,11 @@ bool read_line(LineBuffer *line)
     }
 
     if (line->buffer[bytes_read - 1] == '\n') {
-        /* Ignore trailing newline */
+
         line->input_length = bytes_read - 1;
         line->buffer[bytes_read - 1] = '\0';
     } else {
-        /* Last line without a newline: keep every character */
+
         line->input_length = bytes_read;
     }
 

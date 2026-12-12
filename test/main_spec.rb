@@ -17,15 +17,12 @@ describe 'database' do
 
       pipe.close_write
 
-      # Read entire output
       raw_output = pipe.gets(nil)
     end
     raw_output.split("\n")
   end
 
-  # Mirrors src/row.h: ROW_SIZE = 4 (id) + 33 (username) + 256 (email) = 293
   ROW_SIZE = 4 + 33 + 256
-  # Mirrors src/table.h: PAGE_SIZE / ROW_SIZE rows per page, 100 pages
   ROWS_PER_PAGE = 4096 / ROW_SIZE
   TABLE_MAX_ROWS = ROWS_PER_PAGE * 100
 
@@ -127,25 +124,6 @@ describe 'database' do
       'db > ',
     ])
   end
-
-  # Disabled until leaf node splitting is implemented: 30 rows do not fit in
-  # a single leaf node (13 rows max), so this test would fail.
-  # it 'keeps data across several pages after closing the connection' do
-  #   row_count = 30
-  #   inserts = (1..row_count).map do |i|
-  #     "insert #{i} user#{i} person#{i}@example.com"
-  #   end
-  #   result1 = run_script(inserts + ['.exit'])
-  #   expect(result1.last).to eq('db > ')
-  #   expect(result1.count('db > Executed.')).to eq(row_count)
-  #
-  #   result2 = run_script(['select', '.exit'])
-  #   expected_rows = (1..row_count).map do |i|
-  #     "(#{i}, user#{i}, person#{i}@example.com)"
-  #   end
-  #   expected_rows[0] = "db > #{expected_rows[0]}"
-  #   expect(result2).to eq(expected_rows + ['Executed.', 'db > '])
-  # end
 
   it 'prints constants' do
     script = [
@@ -285,6 +263,30 @@ describe 'database' do
       *[76, 77, 78, 79, 81, 82, 85, 86].map { |i| "      - #{i}" },
       'db > ',
     ])
+  end
+
+  it 'keeps every row in order after many random inserts' do
+    keys = [485, 235, 136, 328, 206, 17, 447, 441, 453, 456, 391, 340, 233,
+            326, 439, 15, 360, 356, 13, 109, 431, 298, 523, 336, 262, 84, 426,
+            403, 224, 221, 94, 192, 122, 463, 316, 416, 434, 504, 465, 476,
+            130, 254, 404, 273, 85, 423, 87, 72, 120, 12, 351, 124, 484, 73,
+            357, 491, 3, 22, 442, 110, 231, 89, 299, 327, 250, 372, 227, 269,
+            135, 60, 194, 300, 64, 409, 167, 133, 458, 157, 443, 359, 436, 427,
+            464, 38, 483, 66, 275, 31, 201, 28, 239, 83, 450, 488, 305, 522,
+            93, 102, 42, 144, 18, 346, 438, 290, 6, 329, 209, 283, 35, 197, 58,
+            16, 479, 97, 161, 519, 142, 437, 303, 514, 92, 370, 225, 461, 67,
+            279, 449, 448, 213, 457, 396, 264, 358, 296, 7, 46, 418, 480, 412,
+            127, 288, 508, 469, 242, 478, 369, 291, 394, 43, 392, 249, 81, 451,
+            57, 78, 24, 236, 342, 330, 287, 4, 374, 186, 123, 270, 263, 10, 159,
+            32, 118, 381, 302, 271, 1, 467]
+    script = keys.map { |k| "insert #{k} user#{k} person#{k}@example.com" }
+    script << 'select'
+    script << '.exit'
+    result = run_script(script)
+
+    rows = result.grep(/\(\d+, user\d+, person\d+@example\.com\)/)
+    ids = rows.map { |row| row[/\((\d+),/, 1].to_i }
+    expect(ids).to eq(keys.sort)
   end
 
   it 'selects every row across the leaves of a multi-level btree' do

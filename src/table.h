@@ -15,7 +15,7 @@ typedef struct {
     Table *table;
     uint32_t page_num;
     uint32_t cell_num;
-    bool end_of_table; /* true when positioned one past the last cell */
+    bool end_of_table;
 } Cursor;
 
 Table *table_open(const char *filename);
@@ -25,4 +25,4 @@ Cursor *table_find(Table *table, uint32_t key);
 void *cursor_value(Cursor *cursor);
 void cursor_advance(Cursor *cursor);
 
-#endif /* TABLE_H */
+#endif

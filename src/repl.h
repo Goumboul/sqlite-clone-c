@@ -16,4 +16,4 @@ void line_buffer_free(LineBuffer *line);
 void show_prompt(void);
 bool read_line(LineBuffer *line);
 
-#endif /* REPL_H */
+#endif

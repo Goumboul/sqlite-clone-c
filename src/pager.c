@@ -6,6 +6,53 @@
 
 #include "pager.h"
 
+static void die(const char *message)
+{
+    perror(message);
+    exit(EXIT_FAILURE);
+}
+
+static void *allocate_page(void)
+{
+    void *page = malloc(PAGE_SIZE);
+
+    if (page == NULL) {
+        die("malloc");
+    }
+    return page;
+}
+
+static void seek_to_page(Pager *pager, uint32_t page_num)
+{
+    off_t offset = (off_t)page_num * PAGE_SIZE;
+
+    if (lseek(pager->file_descriptor, offset, SEEK_SET) == -1) {
+        die("Error seeking");
+    }
+}
+
+static void read_page_from_file(Pager *pager, uint32_t page_num, void *page)
+{
+    seek_to_page(pager, page_num);
+    if (read(pager->file_descriptor, page, PAGE_SIZE) == -1) {
+        die("Error reading file");
+    }
+}
+
+static void *load_page(Pager *pager, uint32_t page_num)
+{
+    void *page = allocate_page();
+
+    if (page_num < pager->num_pages) {
+        read_page_from_file(pager, page_num, page);
+    }
+    pager->pages[page_num] = page;
+    if (page_num >= pager->num_pages) {
+        pager->num_pages = page_num + 1;
+    }
+    return page;
+}
+
 Pager *pager_open(const char *filename)
 {
     int fd = open(filename, O_RDWR | O_CREAT, S_IWUSR | S_IRUSR);
@@ -22,8 +69,7 @@ Pager *pager_open(const char *filename)
 
     Pager *pager = malloc(sizeof(Pager));
     if (pager == NULL) {
-        perror("malloc");
-        exit(EXIT_FAILURE);
+        die("malloc");
     }
     pager->file_descriptor = fd;
     pager->file_length = file_length;
@@ -31,7 +77,6 @@ Pager *pager_open(const char *filename)
     for (uint32_t i = 0; i < TABLE_MAX_PAGES; i++) {
         pager->pages[i] = NULL;
     }
-
     return pager;
 }
 
@@ -42,32 +87,9 @@ void *pager_get_page(Pager *pager, uint32_t page_num)
                page_num, TABLE_MAX_PAGES);
         exit(EXIT_FAILURE);
     }
-
     if (pager->pages[page_num] == NULL) {
-        void *page = malloc(PAGE_SIZE);
-        if (page == NULL) {
-            perror("malloc");
-            exit(EXIT_FAILURE);
-        }
-
-        if (page_num < pager->num_pages) {
-            off_t page_start = (off_t)page_num * PAGE_SIZE;
-            if (lseek(pager->file_descriptor, page_start, SEEK_SET) == -1) {
-                perror("Error seeking");
-                exit(EXIT_FAILURE);
-            }
-            if (read(pager->file_descriptor, page, PAGE_SIZE) == -1) {
-                perror("Error reading file");
-                exit(EXIT_FAILURE);
-            }
-        }
-        pager->pages[page_num] = page;
-
-        if (page_num >= pager->num_pages) {
-            pager->num_pages = page_num + 1;
-        }
+        load_page(pager, page_num);
     }
-
     return pager->pages[page_num];
 }
 
@@ -78,13 +100,10 @@ void pager_flush(Pager *pager, uint32_t page_num)
         exit(EXIT_FAILURE);
     }
 
-    if (lseek(pager->file_descriptor, (off_t)page_num * PAGE_SIZE, SEEK_SET) == -1) {
-        perror("Error seeking");
-        exit(EXIT_FAILURE);
-    }
-    if (write(pager->file_descriptor, pager->pages[page_num], PAGE_SIZE) == -1) {
-        perror("Error writing");
-        exit(EXIT_FAILURE);
+    seek_to_page(pager, page_num);
+    void *page = pager->pages[page_num];
+    if (write(pager->file_descriptor, page, PAGE_SIZE) == -1) {
+        die("Error writing");
     }
 }
 
@@ -94,8 +113,7 @@ void pager_close(Pager *pager)
         free(pager->pages[i]);
     }
     if (close(pager->file_descriptor) == -1) {
-        perror("Error closing db file");
-        exit(EXIT_FAILURE);
+        die("Error closing db file");
     }
     free(pager);
 }

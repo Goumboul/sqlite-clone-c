@@ -19,4 +19,4 @@ void *pager_get_page(Pager *pager, uint32_t page_num);
 void pager_flush(Pager *pager, uint32_t page_num);
 void pager_close(Pager *pager);
 
-#endif /* PAGER_H */
+#endif
