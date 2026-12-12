@@ -63,6 +63,7 @@ void set_node_type(void *node, NodeType type);
 void set_node_root(void *node, bool is_root);
 void initialize_leaf_node(void *node);
 Cursor *leaf_node_find(Table *table, uint32_t page_num, uint32_t key);
+Cursor *node_find(Table *table, uint32_t page_num, uint32_t key);
 void leaf_node_insert(Cursor *cursor, uint32_t key, Row *value);
 
 void print_constants(void);

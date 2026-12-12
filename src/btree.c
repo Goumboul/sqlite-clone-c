@@ -140,6 +140,41 @@ Cursor *leaf_node_find(Table *table, uint32_t page_num, uint32_t key)
     return cursor;
 }
 
+/*
+ * Return the index of the child that may contain the key. Internal node keys
+ * are the maximum key of the child on their left, so we look for the first
+ * key that is >= the searched key (or the right child if there is none).
+ */
+static uint32_t internal_node_find_child(void *node, uint32_t key)
+{
+    uint32_t min_index = 0;
+    uint32_t max_index = *internal_node_num_keys(node);
+
+    while (min_index != max_index) {
+        uint32_t index = (min_index + max_index) / 2;
+        uint32_t key_to_right = *internal_node_key(node, index);
+        if (key_to_right >= key) {
+            max_index = index;
+        } else {
+            min_index = index + 1;
+        }
+    }
+    return min_index;
+}
+
+Cursor *node_find(Table *table, uint32_t page_num, uint32_t key)
+{
+    void *node = pager_get_page(table->pager, page_num);
+
+    if (get_node_type(node) == NODE_LEAF) {
+        return leaf_node_find(table, page_num, key);
+    }
+
+    uint32_t child_index = internal_node_find_child(node, key);
+    uint32_t child_num = *internal_node_child(node, child_index);
+    return node_find(table, child_num, key);
+}
+
 static uint32_t get_unused_page_num(Pager *pager)
 {
     /* Pages are only appended for now, so the next free page is num_pages. */

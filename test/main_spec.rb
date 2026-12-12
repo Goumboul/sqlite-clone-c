@@ -216,8 +216,21 @@ describe 'database' do
       '    - 12',
       '    - 13',
       '    - 14',
-      'db > Need to implement searching an internal node',
+      'db > Executed.',
+      'db > ',
     ])
+  end
+
+  it 'detects duplicate keys through a multi-level btree' do
+    script = (1..15).map do |i|
+      "insert #{i} user#{i} person#{i}@example.com"
+    end
+    script << 'insert 15 user15 person15@example.com'
+    script << 'insert 3 user3 person3@example.com'
+    script << '.exit'
+    result = run_script(script)
+
+    expect(result.count('db > Error: Duplicate key.')).to eq(2)
   end
 
   it 'prints an error message if there is a duplicate id' do
