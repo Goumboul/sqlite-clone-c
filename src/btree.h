@@ -57,8 +57,11 @@ typedef enum { NODE_INTERNAL, NODE_LEAF } NodeType;
 #define INTERNAL_NODE_KEY_SIZE (sizeof(uint32_t))
 #define INTERNAL_NODE_CHILD_SIZE (sizeof(uint32_t))
 #define INTERNAL_NODE_CELL_SIZE (INTERNAL_NODE_CHILD_SIZE + INTERNAL_NODE_KEY_SIZE)
-/* Kept small so tests can force internal node splits; splitting not done yet */
+/* Kept small so tests can force internal node splits */
 #define INTERNAL_NODE_MAX_CELLS 3
+
+/* Right child of an empty internal node; page 0 is the root, so not 0 */
+#define INVALID_PAGE_NUM UINT32_MAX
 
 uint32_t *leaf_node_num_cells(void *node);
 uint32_t *leaf_node_next_leaf(void *node);

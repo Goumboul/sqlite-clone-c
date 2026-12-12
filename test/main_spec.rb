@@ -247,6 +247,46 @@ describe 'database' do
     ])
   end
 
+  it 'allows printing out the structure of a 7-leaf-node btree' do
+    keys = [58, 56, 8, 54, 77, 7, 25, 71, 13, 22, 53, 51, 59, 32, 36, 79,
+            10, 33, 20, 4, 35, 76, 49, 24, 70, 48, 39, 15, 47, 30, 86, 31,
+            68, 37, 66, 63, 40, 78, 19, 46, 14, 81, 72, 6, 50, 85, 67, 2,
+            55, 69, 5, 65, 52, 1, 29, 9, 43, 75, 21, 82, 12, 18, 60, 44]
+    script = keys.map { |k| "insert #{k} user#{k} person#{k}@example.com" }
+    script << '.btree'
+    script << '.exit'
+    result = run_script(script)
+
+    start = result.index('db > Tree:')
+    expect(result[start..]).to eq([
+      'db > Tree:',
+      '- internal (size 1)',
+      '  - internal (size 2)',
+      '    - leaf (size 7)',
+      *[1, 2, 4, 5, 6, 7, 8].map { |i| "      - #{i}" },
+      '    - key 8',
+      '    - leaf (size 11)',
+      *[9, 10, 12, 13, 14, 15, 18, 19, 20, 21, 22].map { |i| "      - #{i}" },
+      '    - key 22',
+      '    - leaf (size 8)',
+      *[24, 25, 29, 30, 31, 32, 33, 35].map { |i| "      - #{i}" },
+      '  - key 35',
+      '  - internal (size 3)',
+      '    - leaf (size 12)',
+      *[36, 37, 39, 40, 43, 44, 46, 47, 48, 49, 50, 51].map { |i| "      - #{i}" },
+      '    - key 51',
+      '    - leaf (size 11)',
+      *[52, 53, 54, 55, 56, 58, 59, 60, 63, 65, 66].map { |i| "      - #{i}" },
+      '    - key 66',
+      '    - leaf (size 7)',
+      *[67, 68, 69, 70, 71, 72, 75].map { |i| "      - #{i}" },
+      '    - key 75',
+      '    - leaf (size 8)',
+      *[76, 77, 78, 79, 81, 82, 85, 86].map { |i| "      - #{i}" },
+      'db > ',
+    ])
+  end
+
   it 'selects every row across the leaves of a multi-level btree' do
     script = (1..15).map do |i|
       "insert #{i} user#{i} person#{i}@example.com"
