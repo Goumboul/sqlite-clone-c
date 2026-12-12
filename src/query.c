@@ -5,7 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "btree.h"
+#include "btree/btree.h"
 #include "query.h"
 
 static bool cursor_points_at_key(Cursor *cursor, uint32_t key)

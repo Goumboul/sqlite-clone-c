@@ -1,7 +1,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-#include "btree.h"
+#include "btree/btree.h"
 #include "table.h"
 
 Table *table_open(const char *filename)
