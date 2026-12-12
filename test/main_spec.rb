@@ -221,6 +221,32 @@ describe 'database' do
     ])
   end
 
+  it 'allows printing out the structure of a 4-leaf-node btree' do
+    keys = [18, 7, 10, 29, 23, 4, 14, 30, 15, 26, 22, 19, 2, 1, 21, 11, 6,
+            20, 5, 8, 9, 3, 12, 27, 17, 16, 13, 24, 25, 28]
+    script = keys.map { |k| "insert #{k} user#{k} person#{k}@example.com" }
+    script << '.btree'
+    script << '.exit'
+    result = run_script(script)
+
+    expect(result.last(40)).to eq([
+      'db > Tree:',
+      '- internal (size 3)',
+      '  - leaf (size 7)',
+      *(1..7).map { |i| "    - #{i}" },
+      '  - key 7',
+      '  - leaf (size 8)',
+      *(8..15).map { |i| "    - #{i}" },
+      '  - key 15',
+      '  - leaf (size 7)',
+      *(16..22).map { |i| "    - #{i}" },
+      '  - key 22',
+      '  - leaf (size 8)',
+      *(23..30).map { |i| "    - #{i}" },
+      'db > ',
+    ])
+  end
+
   it 'selects every row across the leaves of a multi-level btree' do
     script = (1..15).map do |i|
       "insert #{i} user#{i} person#{i}@example.com"
