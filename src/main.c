@@ -1,8 +1,11 @@
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "query.h"
 #include "repl.h"
+#include "server.h"
 #include "table.h"
 
 static const char *const COMPILE_ERROR_MESSAGES[] = {
@@ -66,8 +69,39 @@ static void run_repl(LineBuffer *line, Table *table)
     }
 }
 
+static int parse_port(const char *text)
+{
+    char *end = NULL;
+    long port;
+
+    errno = 0;
+    port = strtol(text, &end, 10);
+    if (errno != 0 || end == text || *end != '\0' || port < 1 || port > 65535) {
+        return -1;
+    }
+    return (int)port;
+}
+
+static void serve_database(int port, const char *filename)
+{
+    Table *table = table_open(filename);
+    exit(server_run((uint16_t)port, table));
+}
+
 int main(int argc, char *argv[])
 {
+    if (argc >= 2 && strcmp(argv[1], "--serve") == 0) {
+        if (argc != 4) {
+            printf("Usage: %s --serve <port> <filename>\n", argv[0]);
+            exit(EXIT_FAILURE);
+        }
+        int port = parse_port(argv[2]);
+        if (port < 0) {
+            printf("Invalid port: '%s'.\n", argv[2]);
+            exit(EXIT_FAILURE);
+        }
+        serve_database(port, argv[3]);
+    }
     if (argc < 2) {
         printf("Must supply a database filename.\n");
         exit(EXIT_FAILURE);
