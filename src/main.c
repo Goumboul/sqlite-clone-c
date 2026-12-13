@@ -18,6 +18,12 @@ static const char *const EXECUTE_MESSAGES[] = {
     [EXECUTE_TABLE_FULL] = "Error: Table full.\n",
 };
 
+static void print_row_handler(Row *row, void *ctx)
+{
+    (void)ctx;
+    print_row(row);
+}
+
 static void report_compile_error(CompileStatus status, const LineBuffer *line)
 {
     if (status == COMPILE_UNKNOWN_QUERY) {
@@ -42,7 +48,8 @@ static void process_line(LineBuffer *line, Table *table)
         report_compile_error(status, line);
         return;
     }
-    printf("%s", EXECUTE_MESSAGES[execute_query(&query, table)]);
+    ExecuteStatus result = execute_query(&query, table, print_row_handler, NULL);
+    printf("%s", EXECUTE_MESSAGES[result]);
 }
 
 static void run_repl(LineBuffer *line, Table *table)

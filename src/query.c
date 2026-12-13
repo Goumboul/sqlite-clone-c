@@ -1,3 +1,4 @@
+#include <ctype.h>
 #include <errno.h>
 #include <inttypes.h>
 #include <stdint.h>
@@ -45,14 +46,14 @@ static ExecuteStatus execute_insert(Query *query, Table *table)
     return status;
 }
 
-static ExecuteStatus execute_select(Table *table)
+static ExecuteStatus execute_select(Table *table, RowHandler on_row, void *ctx)
 {
     Cursor *cursor = table_start(table);
     Row row;
 
     while (!cursor->end_of_table) {
         deserialize_row(cursor_value(cursor), &row);
-        print_row(&row);
+        on_row(&row, ctx);
         cursor_advance(cursor);
     }
 
@@ -60,10 +61,11 @@ static ExecuteStatus execute_select(Table *table)
     return EXECUTE_SUCCESS;
 }
 
-ExecuteStatus execute_query(Query *query, Table *table)
+ExecuteStatus execute_query(Query *query, Table *table, RowHandler on_row,
+                            void *ctx)
 {
     if (query->kind == QUERY_SELECT) {
-        return execute_select(table);
+        return execute_select(table, on_row, ctx);
     }
     return execute_insert(query, table);
 }
@@ -157,8 +159,30 @@ static CompileStatus compile_insert(LineBuffer *line, Query *query)
     return COMPILE_OK;
 }
 
+static void trim_statement(LineBuffer *line)
+{
+    char *start = line->buffer;
+    while (isspace((unsigned char)*start)) {
+        start++;
+    }
+    memmove(line->buffer, start, strlen(start) + 1);
+
+    size_t len = strlen(line->buffer);
+    while (len > 0 && isspace((unsigned char)line->buffer[len - 1])) {
+        len--;
+    }
+    if (len > 0 && line->buffer[len - 1] == ';') {
+        len--;
+    }
+    while (len > 0 && isspace((unsigned char)line->buffer[len - 1])) {
+        len--;
+    }
+    line->buffer[len] = '\0';
+}
+
 CompileStatus compile_query(LineBuffer *line, Query *query)
 {
+    trim_statement(line);
     if (strncmp(line->buffer, "insert", 6) == 0) {
         return compile_insert(line, query);
     }

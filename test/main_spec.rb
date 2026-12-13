@@ -26,6 +26,20 @@ describe 'database' do
   ROWS_PER_PAGE = 4096 / ROW_SIZE
   TABLE_MAX_ROWS = ROWS_PER_PAGE * 100
 
+  it 'accepts a trailing semicolon and surrounding spaces' do
+    result = run_script([
+      '  insert 1 user1 person1@example.com;  ',
+      'select ;',
+      '.exit',
+    ])
+    expect(result).to match_array([
+      'db > Executed.',
+      'db > (1, user1, person1@example.com)',
+      'Executed.',
+      'db > ',
+    ])
+  end
+
   it 'inserts and retrieves a row' do
     result = run_script([
       'insert 1 user1 person1@example.com',

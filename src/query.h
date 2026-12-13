@@ -35,8 +35,11 @@ typedef struct {
     Row row;
 } Query;
 
+typedef void (*RowHandler)(Row *row, void *ctx);
+
 DotCommandStatus handle_dot_command(LineBuffer *line, Table *table);
 CompileStatus compile_query(LineBuffer *line, Query *query);
-ExecuteStatus execute_query(Query *query, Table *table);
+ExecuteStatus execute_query(Query *query, Table *table, RowHandler on_row,
+                            void *ctx);
 
 #endif
