@@ -9,11 +9,10 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
+#include "pgwire/session.h"
 #include "server.h"
 
-#define RECV_BUFFER_SIZE 4096
 #define LISTEN_BACKLOG 1
-#define HEX_BYTES_PER_LINE 16
 
 static volatile sig_atomic_t stop_requested = 0;
 
@@ -78,37 +77,6 @@ static int create_listening_socket(uint16_t port)
     return fd;
 }
 
-static void dump_hex(const unsigned char *data, size_t length)
-{
-    for (size_t i = 0; i < length; i++) {
-        bool line_end = (i % HEX_BYTES_PER_LINE == HEX_BYTES_PER_LINE - 1)
-                        || i == length - 1;
-        fprintf(stderr, "%02x%s", data[i], line_end ? "\n" : " ");
-    }
-}
-
-static void serve_client(int client_fd)
-{
-    unsigned char buffer[RECV_BUFFER_SIZE];
-
-    while (!stop_requested) {
-        ssize_t received = recv(client_fd, buffer, sizeof(buffer), 0);
-
-        if (received == 0) {
-            fprintf(stderr, "client disconnected\n");
-            return;
-        }
-        if (received == -1) {
-            if (errno != EINTR) {
-                perror("recv");
-                return;
-            }
-            continue;
-        }
-        dump_hex(buffer, (size_t)received);
-    }
-}
-
 static void accept_clients(int listen_fd)
 {
     while (!stop_requested) {
@@ -121,7 +89,8 @@ static void accept_clients(int listen_fd)
             continue;
         }
         fprintf(stderr, "client connected\n");
-        serve_client(client_fd);
+        pg_handle_connection(client_fd);
+        fprintf(stderr, "client disconnected\n");
         close(client_fd);
     }
 }
