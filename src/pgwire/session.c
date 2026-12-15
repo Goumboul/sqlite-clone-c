@@ -1,9 +1,11 @@
 #include <stdbool.h>
 #include <stdint.h>
+#include <stdio.h>
 
 #include "pgwire/buffer.h"
 #include "pgwire/message.h"
 #include "pgwire/session.h"
+#include "pgwire/startup_message.h"
 
 #define PG_PROTOCOL_VERSION_3_0 196608
 #define PG_SSL_REQUEST_CODE 80877103
@@ -12,6 +14,7 @@
 #define PG_SERVER_VERSION "14.0 (sqlite-clone-c)"
 #define PG_SQLSTATE_NOT_IMPLEMENTED "0A000"
 #define PG_SQLSTATE_PROTOCOL_VIOLATION "08P01"
+#define PG_SQLSTATE_INVALID_AUTHORIZATION "28000"
 #define PG_MESSAGE_TERMINATE 'X'
 
 typedef enum {
@@ -78,7 +81,27 @@ static bool send_ready_for_query(int fd)
     return sent;
 }
 
-static StartupOutcome negotiate_startup(int fd, PgBuffer *body)
+static StartupOutcome read_startup_params(int fd, const PgBuffer *body,
+                                          StartupParams *params)
+{
+    size_t parameters_length = body->length - sizeof(uint32_t);
+    StartupParseStatus status = parse_startup_params(
+        body->data + sizeof(uint32_t), parameters_length, params);
+
+    if (status == STARTUP_PARAMS_MISSING_USER) {
+        send_error(fd, PG_SQLSTATE_INVALID_AUTHORIZATION,
+                   "no PostgreSQL user name specified in startup packet");
+        return STARTUP_CLOSE;
+    }
+    if (status == STARTUP_PARAMS_MALFORMED) {
+        send_error(fd, PG_SQLSTATE_PROTOCOL_VIOLATION, "invalid startup message");
+        return STARTUP_CLOSE;
+    }
+    fprintf(stderr, "user=%s database=%s\n", params->user, params->database);
+    return STARTUP_READY;
+}
+
+static StartupOutcome negotiate_startup(int fd, PgBuffer *body, StartupParams *params)
 {
     for (;;) {
         if (!pg_recv_startup(fd, body) || body->length < sizeof(uint32_t)) {
@@ -101,7 +124,7 @@ static StartupOutcome negotiate_startup(int fd, PgBuffer *body)
                        "unsupported frontend protocol version");
             return STARTUP_CLOSE;
         }
-        return STARTUP_READY;
+        return read_startup_params(fd, body, params);
     }
 }
 
@@ -114,9 +137,9 @@ static bool send_handshake_reply(int fd)
            && send_ready_for_query(fd);
 }
 
-static bool handshake(int fd, PgBuffer *body)
+static bool handshake(int fd, PgBuffer *body, StartupParams *params)
 {
-    if (negotiate_startup(fd, body) != STARTUP_READY) {
+    if (negotiate_startup(fd, body, params) != STARTUP_READY) {
         return false;
     }
     return send_handshake_reply(fd);
@@ -132,10 +155,11 @@ static bool handle_message(int fd)
 void pg_handle_connection(int fd)
 {
     PgBuffer body;
+    StartupParams params;
     char type;
 
     pg_buffer_init(&body);
-    if (handshake(fd, &body)) {
+    if (handshake(fd, &body, &params)) {
         while (pg_recv_message(fd, &type, &body) && type != PG_MESSAGE_TERMINATE) {
             if (!handle_message(fd)) {
                 break;

@@ -128,4 +128,117 @@ describe 'server' do
     output = IO.popen(['./db', '--serve', 'abc', File.join(@dir, 'test.db')], &:read)
     expect(output).to eq("Invalid port: 'abc'.\n")
   end
+
+  describe 'startup message' do
+    def startup_packet(parameters)
+      body = [196608].pack('N') + parameters.b
+      [body.bytesize + 4].pack('N') + body
+    end
+
+    def startup_reply(port, parameters)
+      socket = connect(port)
+      socket.write(startup_packet(parameters))
+      type = socket.read(1)
+      body = ''.b
+      if type && type != 'N'
+        length = socket.read(4).unpack1('N')
+        body = socket.read(length - 4)
+      end
+      socket.close
+      [type, body]
+    end
+
+    def with_server
+      port = free_port
+      log = File.join(@dir, 'server.log')
+      pid = spawn_server(port, log)
+      begin
+        connect(port).close
+        wait_for(log, 'client disconnected')
+        yield port, log
+      ensure
+        stop(pid)
+      end
+    end
+
+    def expect_rejected(port, parameters, sqlstate)
+      type, body = startup_reply(port, parameters)
+      expect(type).to eq('E')
+      expect(body).to include("C#{sqlstate}\0")
+      expect(startup_reply(port, "user\0after\0\0")[0]).to eq('R')
+    end
+
+    it 'accepts a normal startup and logs user and database' do
+      with_server do |port, log|
+        type, = startup_reply(port, "user\0lucca\0database\0test\0\0")
+        expect(type).to eq('R')
+        wait_for(log, 'user=lucca database=test')
+      end
+    end
+
+    it 'uses user as database when database is absent' do
+      with_server do |port, log|
+        expect(startup_reply(port, "user\0lucca\0\0")[0]).to eq('R')
+        wait_for(log, 'user=lucca database=lucca')
+      end
+    end
+
+    it 'rejects a startup without user with SQLSTATE 28000' do
+      with_server do |port, _log|
+        expect_rejected(port, "database\0test\0\0", '28000')
+      end
+    end
+
+    it 'rejects an empty parameter list with SQLSTATE 28000' do
+      with_server do |port, _log|
+        expect_rejected(port, "\0", '28000')
+      end
+    end
+
+    it 'rejects a missing final NUL with SQLSTATE 08P01' do
+      with_server do |port, _log|
+        expect_rejected(port, "user\0lucca\0", '08P01')
+      end
+    end
+
+    it 'rejects a name without value with SQLSTATE 08P01' do
+      with_server do |port, _log|
+        expect_rejected(port, "user\0lucca\0database\0", '08P01')
+      end
+    end
+
+    it 'rejects an empty parameter area with SQLSTATE 08P01' do
+      with_server do |port, _log|
+        expect_rejected(port, '', '08P01')
+      end
+    end
+
+    it 'accepts a 63 character user and rejects a 64 character user' do
+      with_server do |port, log|
+        name63 = 'a' * 63
+        expect(startup_reply(port, "user\0#{name63}\0\0")[0]).to eq('R')
+        wait_for(log, "user=#{name63} database=#{name63}")
+        expect_rejected(port, "user\0#{'a' * 64}\0\0", '08P01')
+      end
+    end
+
+    it 'rejects a 64 character database with SQLSTATE 08P01' do
+      with_server do |port, _log|
+        expect_rejected(port, "user\0lucca\0database\0#{'d' * 64}\0\0", '08P01')
+      end
+    end
+
+    it 'ignores unknown parameters' do
+      with_server do |port, log|
+        expect(startup_reply(port, "foo\0bar\0user\0lucca\0\0")[0]).to eq('R')
+        wait_for(log, 'user=lucca database=lucca')
+      end
+    end
+
+    it 'rejects bytes after the end of the parameter list with SQLSTATE 08P01' do
+      with_server do |port, _log|
+        expect_rejected(port, "user\0lucca\0\0XX", '08P01')
+      end
+    end
+  end
 end
