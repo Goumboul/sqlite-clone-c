@@ -8,19 +8,6 @@
 #include "server.h"
 #include "table.h"
 
-static const char *const COMPILE_ERROR_MESSAGES[] = {
-    [COMPILE_SYNTAX_ERROR] = "Syntax error. Could not parse statement.\n",
-    [COMPILE_STRING_TOO_LONG] = "String is too long.\n",
-    [COMPILE_NEGATIVE_ID] = "ID must be positive.\n",
-    [COMPILE_ID_TOO_LARGE] = "ID is too large.\n",
-};
-
-static const char *const EXECUTE_MESSAGES[] = {
-    [EXECUTE_SUCCESS] = "Executed.\n",
-    [EXECUTE_DUPLICATE_KEY] = "Error: Duplicate key.\n",
-    [EXECUTE_TABLE_FULL] = "Error: Table full.\n",
-};
-
 static void print_row_handler(Row *row, void *ctx)
 {
     (void)ctx;
@@ -33,7 +20,7 @@ static void report_compile_error(CompileStatus status, const LineBuffer *line)
         printf("Unrecognized keyword at start of '%s'.\n", line->buffer);
         return;
     }
-    printf("%s", COMPILE_ERROR_MESSAGES[status]);
+    printf("%s", compile_status_message(status));
 }
 
 static void process_line(LineBuffer *line, Table *table)
@@ -51,8 +38,8 @@ static void process_line(LineBuffer *line, Table *table)
         report_compile_error(status, line);
         return;
     }
-    ExecuteStatus result = execute_query(&query, table, print_row_handler, NULL);
-    printf("%s", EXECUTE_MESSAGES[result]);
+    ExecuteResult result = execute_query(&query, table, print_row_handler, NULL);
+    printf("%s", execute_status_message(result.status));
 }
 
 static void run_repl(LineBuffer *line, Table *table)

@@ -398,6 +398,19 @@ describe 'database' do
     ])
   end
 
+  it 'rejects extra arguments in insert and inserts nothing' do
+    result = run_script([
+      'insert 1 user1 person1@example.com extra',
+      'select',
+      '.exit',
+    ])
+    expect(result).to match_array([
+      'db > Syntax error. Could not parse statement.',
+      'db > Executed.',
+      'db > ',
+    ])
+  end
+
   describe 'disk failures' do
     before do
       skip '/dev/full is not available' unless File.exist?('/dev/full')
