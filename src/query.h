@@ -1,6 +1,8 @@
 #ifndef QUERY_H
 #define QUERY_H
 
+#include <stdint.h>
+
 #include "repl.h"
 #include "row.h"
 #include "table.h"
@@ -35,8 +37,18 @@ typedef struct {
     Row row;
 } Query;
 
+typedef void (*RowHandler)(Row *row, void *ctx);
+
 DotCommandStatus handle_dot_command(LineBuffer *line, Table *table);
 CompileStatus compile_query(LineBuffer *line, Query *query);
-ExecuteStatus execute_query(Query *query, Table *table);
+typedef struct {
+    ExecuteStatus status;
+    uint32_t row_count;
+} ExecuteResult;
+
+ExecuteResult execute_query(Query *query, Table *table, RowHandler on_row,
+                            void *ctx);
+const char *compile_status_message(CompileStatus status);
+const char *execute_status_message(ExecuteStatus status);
 
 #endif

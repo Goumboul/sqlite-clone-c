@@ -1,6 +1,7 @@
 #ifndef PAGER_H
 #define PAGER_H
 
+#include <stdbool.h>
 #include <stdint.h>
 #include <sys/types.h>
 
@@ -16,7 +17,7 @@ typedef struct {
 
 Pager *pager_open(const char *filename);
 void *pager_get_page(Pager *pager, uint32_t page_num);
-void pager_flush(Pager *pager, uint32_t page_num);
-void pager_close(Pager *pager);
+bool pager_flush(Pager *pager, uint32_t page_num);
+bool pager_close(Pager *pager);
 
 #endif

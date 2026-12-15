@@ -19,7 +19,7 @@ typedef struct {
 } Cursor;
 
 Table *table_open(const char *filename);
-void table_close(Table *table);
+bool table_close(Table *table);
 Cursor *table_start(Table *table);
 Cursor *table_find(Table *table, uint32_t key);
 void *cursor_value(Cursor *cursor);

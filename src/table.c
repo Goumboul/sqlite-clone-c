@@ -1,7 +1,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-#include "btree.h"
+#include "btree/btree.h"
 #include "table.h"
 
 Table *table_open(const char *filename)
@@ -26,18 +26,20 @@ Table *table_open(const char *filename)
     return table;
 }
 
-void table_close(Table *table)
+bool table_close(Table *table)
 {
     Pager *pager = table->pager;
+    bool flushed = true;
 
     for (uint32_t i = 0; i < pager->num_pages; i++) {
-        if (pager->pages[i] != NULL) {
-            pager_flush(pager, i);
+        if (pager->pages[i] != NULL && !pager_flush(pager, i)) {
+            flushed = false;
         }
     }
 
-    pager_close(pager);
+    bool closed = pager_close(pager);
     free(table);
+    return flushed && closed;
 }
 
 Cursor *table_start(Table *table)

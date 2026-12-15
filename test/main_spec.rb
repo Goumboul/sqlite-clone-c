@@ -1,3 +1,4 @@
+require 'open3'
 require 'tmpdir'
 
 describe 'database' do
@@ -25,6 +26,20 @@ describe 'database' do
   ROW_SIZE = 4 + 33 + 256
   ROWS_PER_PAGE = 4096 / ROW_SIZE
   TABLE_MAX_ROWS = ROWS_PER_PAGE * 100
+
+  it 'accepts a trailing semicolon and surrounding spaces' do
+    result = run_script([
+      '  insert 1 user1 person1@example.com;  ',
+      'select ;',
+      '.exit',
+    ])
+    expect(result).to match_array([
+      'db > Executed.',
+      'db > (1, user1, person1@example.com)',
+      'Executed.',
+      'db > ',
+    ])
+  end
 
   it 'inserts and retrieves a row' do
     result = run_script([
@@ -381,5 +396,39 @@ describe 'database' do
       'db > Executed.',
       'db > ',
     ])
+  end
+
+  it 'rejects extra arguments in insert and inserts nothing' do
+    result = run_script([
+      'insert 1 user1 person1@example.com extra',
+      'select',
+      '.exit',
+    ])
+    expect(result).to match_array([
+      'db > Syntax error. Could not parse statement.',
+      'db > Executed.',
+      'db > ',
+    ])
+  end
+
+  describe 'disk failures' do
+    before do
+      skip '/dev/full is not available' unless File.exist?('/dev/full')
+    end
+
+    it 'reports a write error and exits non-zero on .exit' do
+      stdout, stderr, status = Open3.capture3('./db', '/dev/full',
+                                              stdin_data: "insert 1 user1 person1@example.com\n.exit\n")
+      expect(stderr).to include('Error writing: No space left on device')
+      expect(stdout).not_to include('Error reading input')
+      expect(status.exitstatus).not_to eq(0)
+    end
+
+    it 'reports a write error and exits non-zero at end of input' do
+      stdout, stderr, status = Open3.capture3('./db', '/dev/full',
+                                              stdin_data: "insert 1 user1 person1@example.com\n")
+      expect(stderr).to include('Error writing: No space left on device')
+      expect(status.exitstatus).not_to eq(0)
+    end
   end
 end

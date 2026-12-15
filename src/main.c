@@ -1,22 +1,18 @@
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "query.h"
 #include "repl.h"
+#include "server.h"
 #include "table.h"
 
-static const char *const COMPILE_ERROR_MESSAGES[] = {
-    [COMPILE_SYNTAX_ERROR] = "Syntax error. Could not parse statement.\n",
-    [COMPILE_STRING_TOO_LONG] = "String is too long.\n",
-    [COMPILE_NEGATIVE_ID] = "ID must be positive.\n",
-    [COMPILE_ID_TOO_LARGE] = "ID is too large.\n",
-};
-
-static const char *const EXECUTE_MESSAGES[] = {
-    [EXECUTE_SUCCESS] = "Executed.\n",
-    [EXECUTE_DUPLICATE_KEY] = "Error: Duplicate key.\n",
-    [EXECUTE_TABLE_FULL] = "Error: Table full.\n",
-};
+static void print_row_handler(Row *row, void *ctx)
+{
+    (void)ctx;
+    print_row(row);
+}
 
 static void report_compile_error(CompileStatus status, const LineBuffer *line)
 {
@@ -24,7 +20,7 @@ static void report_compile_error(CompileStatus status, const LineBuffer *line)
         printf("Unrecognized keyword at start of '%s'.\n", line->buffer);
         return;
     }
-    printf("%s", COMPILE_ERROR_MESSAGES[status]);
+    printf("%s", compile_status_message(status));
 }
 
 static void process_line(LineBuffer *line, Table *table)
@@ -42,7 +38,8 @@ static void process_line(LineBuffer *line, Table *table)
         report_compile_error(status, line);
         return;
     }
-    printf("%s", EXECUTE_MESSAGES[execute_query(&query, table)]);
+    ExecuteResult result = execute_query(&query, table, print_row_handler, NULL);
+    printf("%s", execute_status_message(result.status));
 }
 
 static void run_repl(LineBuffer *line, Table *table)
@@ -59,8 +56,39 @@ static void run_repl(LineBuffer *line, Table *table)
     }
 }
 
+static int parse_port(const char *text)
+{
+    char *end = NULL;
+    long port;
+
+    errno = 0;
+    port = strtol(text, &end, 10);
+    if (errno != 0 || end == text || *end != '\0' || port < 1 || port > 65535) {
+        return -1;
+    }
+    return (int)port;
+}
+
+static void serve_database(int port, const char *filename)
+{
+    Table *table = table_open(filename);
+    exit(server_run((uint16_t)port, table));
+}
+
 int main(int argc, char *argv[])
 {
+    if (argc >= 2 && strcmp(argv[1], "--serve") == 0) {
+        if (argc != 4) {
+            printf("Usage: %s --serve <port> <filename>\n", argv[0]);
+            exit(EXIT_FAILURE);
+        }
+        int port = parse_port(argv[2]);
+        if (port < 0) {
+            printf("Invalid port: '%s'.\n", argv[2]);
+            exit(EXIT_FAILURE);
+        }
+        serve_database(port, argv[3]);
+    }
     if (argc < 2) {
         printf("Must supply a database filename.\n");
         exit(EXIT_FAILURE);
