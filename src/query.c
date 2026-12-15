@@ -72,9 +72,9 @@ ExecuteStatus execute_query(Query *query, Table *table, RowHandler on_row,
 
 static void dot_exit(LineBuffer *line, Table *table)
 {
-    table_close(table);
+    bool closed = table_close(table);
     line_buffer_free(line);
-    exit(EXIT_SUCCESS);
+    exit(closed ? EXIT_SUCCESS : EXIT_FAILURE);
 }
 
 static void dot_btree(LineBuffer *line, Table *table)

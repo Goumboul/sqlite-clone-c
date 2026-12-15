@@ -1,3 +1,4 @@
+require 'open3'
 require 'tmpdir'
 
 describe 'database' do
@@ -395,5 +396,26 @@ describe 'database' do
       'db > Executed.',
       'db > ',
     ])
+  end
+
+  describe 'disk failures' do
+    before do
+      skip '/dev/full is not available' unless File.exist?('/dev/full')
+    end
+
+    it 'reports a write error and exits non-zero on .exit' do
+      stdout, stderr, status = Open3.capture3('./db', '/dev/full',
+                                              stdin_data: "insert 1 user1 person1@example.com\n.exit\n")
+      expect(stderr).to include('Error writing: No space left on device')
+      expect(stdout).not_to include('Error reading input')
+      expect(status.exitstatus).not_to eq(0)
+    end
+
+    it 'reports a write error and exits non-zero at end of input' do
+      stdout, stderr, status = Open3.capture3('./db', '/dev/full',
+                                              stdin_data: "insert 1 user1 person1@example.com\n")
+      expect(stderr).to include('Error writing: No space left on device')
+      expect(status.exitstatus).not_to eq(0)
+    end
   end
 end

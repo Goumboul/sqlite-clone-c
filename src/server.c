@@ -110,6 +110,5 @@ int server_run(uint16_t port, Table *table)
 
     accept_clients(listen_fd);
     close(listen_fd);
-    table_close(table);
-    return EXIT_SUCCESS;
+    return table_close(table) ? EXIT_SUCCESS : EXIT_FAILURE;
 }

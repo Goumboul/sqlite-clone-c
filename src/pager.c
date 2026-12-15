@@ -1,3 +1,4 @@
+#include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -93,27 +94,58 @@ void *pager_get_page(Pager *pager, uint32_t page_num)
     return pager->pages[page_num];
 }
 
-void pager_flush(Pager *pager, uint32_t page_num)
+static bool write_all(int fd, const void *data, size_t length)
 {
+    const unsigned char *cursor = data;
+
+    while (length > 0) {
+        ssize_t written = write(fd, cursor, length);
+
+        if (written == -1 && errno == EINTR) {
+            continue;
+        }
+        if (written <= 0) {
+            if (written == 0) {
+                errno = EIO;
+            }
+            return false;
+        }
+        cursor += written;
+        length -= (size_t)written;
+    }
+    return true;
+}
+
+bool pager_flush(Pager *pager, uint32_t page_num)
+{
+    off_t offset = (off_t)page_num * PAGE_SIZE;
+
     if (pager->pages[page_num] == NULL) {
         printf("Tried to flush null page\n");
         exit(EXIT_FAILURE);
     }
-
-    seek_to_page(pager, page_num);
-    void *page = pager->pages[page_num];
-    if (write(pager->file_descriptor, page, PAGE_SIZE) == -1) {
-        die("Error writing");
+    if (lseek(pager->file_descriptor, offset, SEEK_SET) == -1) {
+        perror("Error seeking");
+        return false;
     }
+    if (!write_all(pager->file_descriptor, pager->pages[page_num], PAGE_SIZE)) {
+        perror("Error writing");
+        return false;
+    }
+    return true;
 }
 
-void pager_close(Pager *pager)
+bool pager_close(Pager *pager)
 {
+    bool closed = true;
+
     for (uint32_t i = 0; i < TABLE_MAX_PAGES; i++) {
         free(pager->pages[i]);
     }
     if (close(pager->file_descriptor) == -1) {
-        die("Error closing db file");
+        perror("Error closing db file");
+        closed = false;
     }
     free(pager);
+    return closed;
 }
