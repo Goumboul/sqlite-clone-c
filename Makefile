@@ -47,4 +47,13 @@ re: fclean all
 test: $(NAME)
 	bundle exec rspec test/
 
-.PHONY: all asan clean fclean re test
+# Fails on a direct cast to uint32_t * or on a function returning uint32_t *:
+# node fields must go through read_u32/write_u32 (see src/btree/node.h).
+check-alignment:
+	@if grep -rnE '\(\s*(const\s+)?uint32_t\s*\*\s*\)|^\s*(static\s+)?(inline\s+)?uint32_t\s*\*\s*\w+\s*\(' $(SRC_DIR); then \
+		echo "error: uint32_t pointer cast or pointer-returning function found; use read_u32/write_u32"; \
+		exit 1; \
+	fi
+	@echo "check-alignment: ok"
+
+.PHONY: all asan check-alignment clean fclean re test
