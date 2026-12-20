@@ -14,26 +14,26 @@ typedef struct {
 static void internal_node_move_upper_half(Table *table, void *node,
                                           uint32_t sibling_page)
 {
-    uint32_t *num_keys = internal_node_num_keys(node);
-
-    internal_node_insert(table, sibling_page, *internal_node_right_child(node));
-    *internal_node_right_child(node) = INVALID_PAGE_NUM;
+    internal_node_insert(table, sibling_page,
+                         internal_node_get_right_child(node));
+    internal_node_set_right_child(node, INVALID_PAGE_NUM);
 
     for (uint32_t i = INTERNAL_NODE_MAX_CELLS - 1;
          i > INTERNAL_NODE_MAX_CELLS / 2; i--) {
         internal_node_insert(table, sibling_page,
                              internal_node_child_page(node, i));
-        (*num_keys)--;
+        internal_node_set_num_keys(node,
+                                   internal_node_get_num_keys(node) - 1);
     }
 }
 
 static void internal_node_promote_middle_child(void *node)
 {
-    uint32_t *num_keys = internal_node_num_keys(node);
+    uint32_t num_keys = internal_node_get_num_keys(node);
 
-    *internal_node_right_child(node) =
-        internal_node_child_page(node, *num_keys - 1);
-    (*num_keys)--;
+    internal_node_set_right_child(
+        node, internal_node_child_page(node, num_keys - 1));
+    internal_node_set_num_keys(node, num_keys - 1);
 }
 
 static InternalSplit internal_split_begin(Table *table, uint32_t node_page)
@@ -52,7 +52,7 @@ static InternalSplit internal_split_begin(Table *table, uint32_t node_page)
         void *root = pager_get_page(pager, split.parent_page);
         split.left_page = internal_node_child_page(root, 0);
     } else {
-        split.parent_page = *node_parent(node);
+        split.parent_page = node_get_parent(node);
         initialize_internal_node(pager_get_page(pager, split.sibling_page));
     }
     return split;

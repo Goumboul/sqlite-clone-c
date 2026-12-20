@@ -77,7 +77,7 @@ static bool check_leaf(Checker *checker, uint32_t page_num, void *node,
                        uint32_t depth, int64_t lower, int64_t upper,
                        uint32_t *max_key)
 {
-    uint32_t num_cells = *leaf_node_num_cells(node);
+    uint32_t num_cells = leaf_node_get_num_cells(node);
 
     if (num_cells > LEAF_NODE_MAX_CELLS) {
         report(checker, page_num, "%" PRIu32 " cells, maximum is %d",
@@ -90,12 +90,12 @@ static bool check_leaf(Checker *checker, uint32_t page_num, void *node,
     }
 
     for (uint32_t i = 0; i < num_cells; i++) {
-        uint32_t key = *leaf_node_key(node, i);
+        uint32_t key = leaf_node_get_key(node, i);
 
-        if (i > 0 && key <= *leaf_node_key(node, i - 1)) {
+        if (i > 0 && key <= leaf_node_get_key(node, i - 1)) {
             report(checker, page_num,
                    "keys are not sorted: %" PRIu32 " is not above %" PRIu32,
-                   key, *leaf_node_key(node, i - 1));
+                   key, leaf_node_get_key(node, i - 1));
         }
         if ((int64_t)key <= lower || (int64_t)key > upper) {
             report(checker, page_num,
@@ -115,7 +115,7 @@ static bool check_leaf(Checker *checker, uint32_t page_num, void *node,
     if (num_cells == 0) {
         return false;
     }
-    *max_key = *leaf_node_key(node, num_cells - 1);
+    *max_key = leaf_node_get_key(node, num_cells - 1);
     return true;
 }
 
@@ -123,7 +123,7 @@ static bool check_internal(Checker *checker, uint32_t page_num, void *node,
                            uint32_t depth, int64_t lower, int64_t upper,
                            uint32_t *max_key)
 {
-    uint32_t num_keys = *internal_node_num_keys(node);
+    uint32_t num_keys = internal_node_get_num_keys(node);
     int64_t child_lower = lower;
     uint32_t right_max = 0;
 
@@ -134,14 +134,14 @@ static bool check_internal(Checker *checker, uint32_t page_num, void *node,
     }
 
     for (uint32_t i = 0; i < num_keys; i++) {
-        uint32_t key = *internal_node_key(node, i);
-        uint32_t child = *internal_node_cell(node, i);
+        uint32_t key = internal_node_get_key(node, i);
+        uint32_t child = internal_node_get_child(node, i);
         uint32_t child_max = 0;
 
-        if (i > 0 && key <= *internal_node_key(node, i - 1)) {
+        if (i > 0 && key <= internal_node_get_key(node, i - 1)) {
             report(checker, page_num,
                    "keys are not sorted: %" PRIu32 " is not above %" PRIu32,
-                   key, *internal_node_key(node, i - 1));
+                   key, internal_node_get_key(node, i - 1));
         }
         if ((int64_t)key <= lower || (int64_t)key > upper) {
             report(checker, page_num,
@@ -162,7 +162,7 @@ static bool check_internal(Checker *checker, uint32_t page_num, void *node,
     }
 
     /* The right child holds the keys above the last separator. */
-    if (!check_child(checker, page_num, *internal_node_right_child(node),
+    if (!check_child(checker, page_num, internal_node_get_right_child(node),
                      depth + 1, child_lower, upper, &right_max)) {
         return false;
     }

@@ -20,7 +20,10 @@ $(OBJS): $(HEADERS)
 # default build and its flags are untouched.
 ASAN_NAME     = db-asan
 ASAN_DIR      = build/asan
-ASAN_CFLAGS   = $(CFLAGS) -g -fsanitize=address,undefined -fno-omit-frame-pointer
+# -fno-sanitize-recover=undefined: the first UBSan error aborts the process
+# instead of printing and continuing, so a UB regression fails the test run.
+ASAN_CFLAGS   = $(CFLAGS) -g -fsanitize=address,undefined \
+                -fno-sanitize-recover=undefined -fno-omit-frame-pointer
 ASAN_OBJS     = $(patsubst $(SRC_DIR)/%.c,$(ASAN_DIR)/%.o,$(SRCS))
 
 asan: $(ASAN_NAME)

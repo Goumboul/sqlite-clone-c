@@ -58,15 +58,13 @@ jobs:
           DB_BIN: ./db-asan
         run: bundle exec rspec test/
 
-      # TODO: UBSan is informational for now. It does not stop the job because
-      # the unaligned uint32_t accesses in the existing page layout are still
-      # there (separate PR). Once they are fixed, add
-      # -fno-sanitize-recover=undefined to the asan target and make this step
-      # blocking too.
-      - name: UBSan output (informational)
+      # UBSan is blocking: the db-asan build uses -fno-sanitize-recover=undefined,
+      # so the first undefined behaviour aborts the process and fails this step.
+      # The RSpec step above fails the same way.
+      - name: UBSan smoke run (blocking)
         run: |
           printf 'insert 1 a a@x\ninsert 2 b b@x\nselect\n.exit\n' \
-            | UBSAN_OPTIONS=print_stacktrace=1 ./db-asan "$RUNNER_TEMP/ubsan-smoke.db" || true
+            | UBSAN_OPTIONS=print_stacktrace=1 ./db-asan "$RUNNER_TEMP/ubsan-smoke.db"
 
       - name: Fail on ASan or leak reports
         if: always()

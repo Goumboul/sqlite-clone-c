@@ -48,7 +48,7 @@ Cursor *table_start(Table *table)
     Cursor *cursor = table_find(table, 0);
     void *node = pager_get_page(table->pager, cursor->page_num);
 
-    cursor->end_of_table = (*leaf_node_num_cells(node) == 0);
+    cursor->end_of_table = (leaf_node_get_num_cells(node) == 0);
     return cursor;
 }
 
@@ -68,8 +68,8 @@ void cursor_advance(Cursor *cursor)
     void *node = pager_get_page(cursor->table->pager, cursor->page_num);
 
     cursor->cell_num += 1;
-    if (cursor->cell_num >= *leaf_node_num_cells(node)) {
-        uint32_t next_page_num = *leaf_node_next_leaf(node);
+    if (cursor->cell_num >= leaf_node_get_num_cells(node)) {
+        uint32_t next_page_num = leaf_node_get_next_leaf(node);
         if (next_page_num == 0) {
             cursor->end_of_table = true;
         } else {
