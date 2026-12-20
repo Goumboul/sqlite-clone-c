@@ -3,6 +3,11 @@ require 'open3'
 require 'tmpdir'
 
 describe 'pragma' do
+  # Binary under test: ./db by default, DB_BIN overrides it (e.g. the ASan build).
+  def db_binary
+    ENV.fetch('DB_BIN', './db')
+  end
+
   PAGE_SIZE_BYTES = 4096
   LEAF_HEADER_BYTES = 14
   LEAF_CELL_BYTES = 297
@@ -20,7 +25,7 @@ describe 'pragma' do
 
   def run_script(commands, db_file = @db_file)
     raw_output = nil
-    IO.popen(['./db', db_file], 'r+') do |pipe|
+    IO.popen([db_binary, db_file], 'r+') do |pipe|
       commands.each do |command|
         pipe.puts command
       end
