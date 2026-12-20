@@ -3,6 +3,11 @@ require 'socket'
 require 'tmpdir'
 
 describe 'server' do
+  # Binary under test: ./db by default, DB_BIN overrides it (e.g. the ASan build).
+  def db_binary
+    ENV.fetch('DB_BIN', './db')
+  end
+
   around do |example|
     Dir.mktmpdir do |dir|
       @dir = dir
@@ -37,7 +42,7 @@ describe 'server' do
   end
 
   def spawn_server(port, log)
-    Process.spawn('./db', '--serve', port.to_s, File.join(@dir, 'test.db'),
+    Process.spawn(db_binary, '--serve', port.to_s, File.join(@dir, 'test.db'),
                   err: log, out: File::NULL)
   end
 
@@ -125,7 +130,7 @@ describe 'server' do
   end
 
   it 'rejects an invalid port' do
-    output = IO.popen(['./db', '--serve', 'abc', File.join(@dir, 'test.db')], &:read)
+    output = IO.popen([db_binary, '--serve', 'abc', File.join(@dir, 'test.db')], &:read)
     expect(output).to eq("Invalid port: 'abc'.\n")
   end
 

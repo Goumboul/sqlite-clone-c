@@ -2,6 +2,11 @@ require 'open3'
 require 'tmpdir'
 
 describe 'database' do
+  # Binary under test: ./db by default, DB_BIN overrides it (e.g. the ASan build).
+  def db_binary
+    ENV.fetch('DB_BIN', './db')
+  end
+
   around do |example|
     Dir.mktmpdir do |dir|
       @db_file = File.join(dir, 'test.db')
@@ -11,7 +16,7 @@ describe 'database' do
 
   def run_script(commands, db_file = @db_file)
     raw_output = nil
-    IO.popen(['./db', db_file], 'r+') do |pipe|
+    IO.popen([db_binary, db_file], 'r+') do |pipe|
       commands.each do |command|
         pipe.puts command
       end
@@ -347,7 +352,7 @@ describe 'database' do
   end
 
   it 'prints an error message if no database filename is given' do
-    raw_output = IO.popen(['./db'], 'r+') do |pipe|
+    raw_output = IO.popen([db_binary], 'r+') do |pipe|
       pipe.close_write
       pipe.gets(nil)
     end
@@ -417,7 +422,7 @@ describe 'database' do
     end
 
     it 'reports a write error and exits non-zero on .exit' do
-      stdout, stderr, status = Open3.capture3('./db', '/dev/full',
+      stdout, stderr, status = Open3.capture3(db_binary, '/dev/full',
                                               stdin_data: "insert 1 user1 person1@example.com\n.exit\n")
       expect(stderr).to include('Error writing: No space left on device')
       expect(stdout).not_to include('Error reading input')
@@ -425,7 +430,7 @@ describe 'database' do
     end
 
     it 'reports a write error and exits non-zero at end of input' do
-      stdout, stderr, status = Open3.capture3('./db', '/dev/full',
+      stdout, stderr, status = Open3.capture3(db_binary, '/dev/full',
                                               stdin_data: "insert 1 user1 person1@example.com\n")
       expect(stderr).to include('Error writing: No space left on device')
       expect(status.exitstatus).not_to eq(0)
