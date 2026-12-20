@@ -2,9 +2,9 @@
 
 [![CI](https://github.com/Goumboul/sqlite-clone-c/actions/workflows/ci.yml/badge.svg)](https://github.com/Goumboul/sqlite-clone-c/actions/workflows/ci.yml)
 
-A small SQLite-like database written from scratch in C: a REPL, a tiny SQL front-end, a pager that persists 4 KB pages to disk, and a **B+ tree** that keeps rows sorted by primary key, with leaf and internal node splitting.
+I'm specializing in databases, and I wanted to know what actually happens under an `INSERT`. So I wrote a small SQLite-like database in C: a REPL, a pager that writes 4 KB pages to a file, and a B+ tree on the primary key.
 
-Built by following [Let's Build a Simple Database](https://cstack.github.io/db_tutorial/), then restructured into separate modules (REPL, query, table, pager, B-tree).
+It started from [cstack's tutorial](https://cstack.github.io/db_tutorial/). I rewrote it with my own names, split it into modules, then kept going after the tutorial ended: PRAGMAs, an integrity checker, a CI that runs everything under sanitizers, and a file format that no longer depends on the machine.
 
 ```
 $ ./db mydb.db
@@ -24,142 +24,40 @@ Tree:
 db > .exit
 ```
 
-## Features
+## Past the tutorial
 
-- `insert <id> <username> <email>` and `select`
-- Data persisted to a single file, reloaded on the next start
-- B+ tree indexed on `id`: binary search in leaves, sorted iteration through linked leaves
-- Leaf **and** internal node splits, new root creation, multi-level trees
-- Input validation: duplicate keys, negative ids, ids larger than `UINT32_MAX`, strings too long
-- Meta-commands: `.btree` (print the tree), `.constants` (print the on-disk layout), `.exit`
-
-## Architecture
-
-```
- stdin ──▶ REPL (repl.c) ──▶ query compiler (query.c) ──▶ executor (query.c)
-                                                              │
-                                                              ▼
-                                         table + cursor (table.c)
-                                                              │
-                                                              ▼
-                                       B+ tree nodes (btree.c)
-                                                              │
-                                                              ▼
-                                pager: 4 KB page cache (pager.c) ──▶ database file
-```
-
-| Module | Role |
-|---|---|
-| `repl.c` | Reads lines, prints the prompt |
-| `query.c` | Parses statements, runs `insert` / `select`, handles meta-commands |
-| `table.c` | Opens/closes the table, cursors to walk the rows |
-| `btree.c` | Node layout, search, insertion, leaf and internal splits |
-| `pager.c` | Loads pages from disk on demand, caches them, flushes on close |
-| `row.c` | Serializes a row to and from its fixed-size binary form, describes its columns |
-| `pragma.c` | Runs `PRAGMA` statements and prints their output |
-| `btree/integrity.c` | Read-only walk of the whole tree, used by `PRAGMA integrity_check` |
-
-### On-disk layout
-
-Each page is 4096 bytes and holds one tree node.
-
-- **Row**: `id` (4 B) + `username` (33 B) + `email` (256 B) = 293 B
-- **Leaf node**: 14 B header (type, is_root, parent, num_cells, next_leaf) then cells of `key + row` (297 B) → **13 rows per leaf**
-- **Internal node**: header (type, is_root, parent, num_keys, right_child) then `(child, key)` cells
-
-Run `.constants` to print these values.
-
-## PRAGMA
-
-`PRAGMA` statements read information about the database file. The keyword and
-the name are lowercase, like the other statements. A trailing `;` is optional.
-
-```
-db > pragma page_size;
-4096
-db > pragma page_count;
-3
-db > pragma table_info;
-id|integer|4
-username|text|33
-email|text|256
-db > pragma integrity_check;
-ok
-```
-
-| Pragma | Output |
-|---|---|
-| `page_size` | Size of a page in bytes (`PAGE_SIZE`) |
-| `page_count` | Number of pages the pager knows about. This is what `.exit` writes, so it matches the file size once the session ends. It can be larger than the file while rows are inserted but not yet flushed. |
-| `table_info` | One line per column: `name\|type\|size in bytes`. Sizes come from the row macros in `row.h`. |
-| `integrity_check` | `ok`, or one line per problem: `page N: <problem>` |
-
-Writing a pragma (`pragma page_size = 8192;`) is parsed but not done yet: the
-database answers `PRAGMA write is not implemented yet.` and the file is not
-changed. An unknown name prints `Unknown pragma: <name>`.
-
-### integrity_check
-
-It walks the tree from the root and checks that:
-
-- keys are strictly increasing inside each node
-- a node holds no more cells than its type allows (13 leaf cells, 3 internal keys)
-- each internal key equals the largest key of the child it separates
-- every key lies within the range set by its parent
-- every child page number is smaller than `page_count`
-- every page is reached once (this stops a corrupt file from looping forever)
-- every leaf is at the same depth
-- each node has a known type
-
-It only reads pages, so the file is byte-for-byte the same afterwards.
-
-A corrupted copy of the database, with the first leaf's cell count set to 14:
+**`pragma integrity_check`** walks the whole tree without writing anything. Each node gets the key range its parent allows, and every key has to fit in it. It also checks cell counts, page numbers and leaf depth, and remembers the pages it has visited, so a corrupted file can't make it loop or crash.
 
 ```
 db > pragma integrity_check;
 page 1: 14 cells, maximum is 13
 ```
 
-## Build and run
+That output comes from a test that corrupts a copy of a database by hand. There are also `page_size`, `page_count` and `table_info`.
 
-Requires `gcc` and `make` (Linux/macOS).
+**Unaligned reads.** Node fields sit at offsets like 6 and 10, and the code read them through `uint32_t *` casts, which is undefined behaviour in C. UBSan reported 715 of them. Every access now goes through `read_u32` / `write_u32`. A database created before the fix is kept as a test fixture, and it still has to read back byte for byte.
 
-```sh
-make           # build the db binary
-./db mydb.db   # open (or create) a database file
+**Endianness.** Integers are written little-endian, one byte at a time, so a file is the same on every machine. At `-O2` the read still compiles to a single `mov`.
+
+**CI.** Every pull request builds with `-Werror` and runs the tests twice: once normally, once under ASan and UBSan, where any report fails the build. UBSan misses some forms of unaligned access, so a grep also blocks new `uint32_t *` casts.
+
+## Build and test
+
 ```
+make            # builds ./db
+./db mydb.db    # opens or creates a database file
 
-Other targets: `make clean`, `make fclean`, `make re`.
-
-## Tests
-
-End-to-end tests in RSpec drive the binary through stdin and check its output: persistence, max-length strings, duplicate keys, invalid ids, tree structure after many inserts, ordering after random inserts.
-
-```sh
 bundle install
-make test
+make test       # end-to-end RSpec tests, driven through stdin
+make asan       # same binary with ASan and UBSan
 ```
 
-## Limitations
+`.constants` prints the on-disk layout (293-byte rows, 13 rows per leaf).
 
-This is a learning project, not a real database:
+## Limits
 
-- One hardcoded table: `(id, username, email)`
-- Only `insert` and full-table `select`: no `WHERE`, `UPDATE` or `DELETE`
-- At most 100 pages (about 400 KB) per database file
-- Internal nodes are capped at 3 keys so splits are easy to test
-- No transactions, journal or concurrency: a crash before `.exit` can lose data
+It's a learning project. One hardcoded table `(id, username, email)`, only `insert` and a full `select`, at most 100 pages per file, and no journal: a crash before `.exit` loses data. Internal nodes are capped at 3 keys on purpose, so splits are easy to test.
 
-## What I learned
+## Next
 
-- Why databases think in fixed-size pages and how a pager caches them
-- How a B+ tree stays balanced: splitting leaves, promoting keys, splitting internal nodes and growing a new root
-- Laying out binary structures by hand with offsets instead of C structs
-- Testing a C program end to end from the outside
-
-## Ideas for later
-
-- `DELETE` with node merging
-- `select` with a `WHERE id = ...` that uses the tree instead of a full scan
-- A rollback journal for crash safety
-- Benchmark against SQLite
+`DELETE` with node merging, `select` with `WHERE id = ...` that uses the tree, and a rollback journal.
