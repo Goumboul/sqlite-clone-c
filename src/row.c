@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "bytes.h"
 #include "row.h"
 
 /* Names and types are the only literals; sizes come from the row macros. */
@@ -15,7 +16,7 @@ void serialize_row(Row *source, void *destination)
 {
     char *dest = destination;
 
-    memcpy(dest + ID_OFFSET, &source->id, ID_SIZE);
+    write_u32(dest, ID_OFFSET, source->id);
     memcpy(dest + USERNAME_OFFSET, source->username, USERNAME_SIZE);
     memcpy(dest + EMAIL_OFFSET, source->email, EMAIL_SIZE);
 }
@@ -24,7 +25,7 @@ void deserialize_row(void *source, Row *destination)
 {
     char *src = source;
 
-    memcpy(&destination->id, src + ID_OFFSET, ID_SIZE);
+    destination->id = read_u32(src, ID_OFFSET);
     memcpy(destination->username, src + USERNAME_OFFSET, USERNAME_SIZE);
     memcpy(destination->email, src + EMAIL_OFFSET, EMAIL_SIZE);
 }
