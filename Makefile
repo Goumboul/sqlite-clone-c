@@ -16,15 +16,32 @@ $(OBJS): $(HEADERS)
 %.o: %.c
 	$(CC) $(CFLAGS) -c $< -o $@
 
+# Sanitizer build: separate objects (build/asan/) and binary (db-asan), so the
+# default build and its flags are untouched.
+ASAN_NAME     = db-asan
+ASAN_DIR      = build/asan
+ASAN_CFLAGS   = $(CFLAGS) -g -fsanitize=address,undefined -fno-omit-frame-pointer
+ASAN_OBJS     = $(patsubst $(SRC_DIR)/%.c,$(ASAN_DIR)/%.o,$(SRCS))
+
+asan: $(ASAN_NAME)
+
+$(ASAN_NAME): $(ASAN_OBJS)
+	$(CC) $(ASAN_CFLAGS) -o $(ASAN_NAME) $(ASAN_OBJS)
+
+$(ASAN_DIR)/%.o: $(SRC_DIR)/%.c $(HEADERS)
+	@mkdir -p $(dir $@)
+	$(CC) $(ASAN_CFLAGS) -c $< -o $@
+
 clean:
 	rm -f $(OBJS)
+	rm -rf build
 
 fclean: clean
-	rm -f $(NAME)
+	rm -f $(NAME) $(ASAN_NAME)
 
 re: fclean all
 
 test: $(NAME)
 	bundle exec rspec test/
 
-.PHONY: all clean fclean re test
+.PHONY: all asan clean fclean re test

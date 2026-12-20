@@ -1,4 +1,6 @@
 *.o
 db
+db-asan
+build/
 vendor/
 .bundle/
