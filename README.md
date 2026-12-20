@@ -53,7 +53,9 @@ db > .exit
 | `table.c` | Opens/closes the table, cursors to walk the rows |
 | `btree.c` | Node layout, search, insertion, leaf and internal splits |
 | `pager.c` | Loads pages from disk on demand, caches them, flushes on close |
-| `row.c` | Serializes a row to and from its fixed-size binary form |
+| `row.c` | Serializes a row to and from its fixed-size binary form, describes its columns |
+| `pragma.c` | Runs `PRAGMA` statements and prints their output |
+| `btree/integrity.c` | Read-only walk of the whole tree, used by `PRAGMA integrity_check` |
 
 ### On-disk layout
 
@@ -64,6 +66,57 @@ Each page is 4096 bytes and holds one tree node.
 - **Internal node**: header (type, is_root, parent, num_keys, right_child) then `(child, key)` cells
 
 Run `.constants` to print these values.
+
+## PRAGMA
+
+`PRAGMA` statements read information about the database file. The keyword and
+the name are lowercase, like the other statements. A trailing `;` is optional.
+
+```
+db > pragma page_size;
+4096
+db > pragma page_count;
+3
+db > pragma table_info;
+id|integer|4
+username|text|33
+email|text|256
+db > pragma integrity_check;
+ok
+```
+
+| Pragma | Output |
+|---|---|
+| `page_size` | Size of a page in bytes (`PAGE_SIZE`) |
+| `page_count` | Number of pages the pager knows about. This is what `.exit` writes, so it matches the file size once the session ends. It can be larger than the file while rows are inserted but not yet flushed. |
+| `table_info` | One line per column: `name\|type\|size in bytes`. Sizes come from the row macros in `row.h`. |
+| `integrity_check` | `ok`, or one line per problem: `page N: <problem>` |
+
+Writing a pragma (`pragma page_size = 8192;`) is parsed but not done yet: the
+database answers `PRAGMA write is not implemented yet.` and the file is not
+changed. An unknown name prints `Unknown pragma: <name>`.
+
+### integrity_check
+
+It walks the tree from the root and checks that:
+
+- keys are strictly increasing inside each node
+- a node holds no more cells than its type allows (13 leaf cells, 3 internal keys)
+- each internal key equals the largest key of the child it separates
+- every key lies within the range set by its parent
+- every child page number is smaller than `page_count`
+- every page is reached once (this stops a corrupt file from looping forever)
+- every leaf is at the same depth
+- each node has a known type
+
+It only reads pages, so the file is byte-for-byte the same afterwards.
+
+A corrupted copy of the database, with the first leaf's cell count set to 14:
+
+```
+db > pragma integrity_check;
+page 1: 14 cells, maximum is 13
+```
 
 ## Build and run
 

@@ -4,6 +4,13 @@
 
 #include "row.h"
 
+/* Names and types are the only literals; sizes come from the row macros. */
+const ColumnInfo COLUMNS[COLUMN_COUNT] = {
+    {"id", "integer", ID_SIZE},
+    {"username", "text", USERNAME_SIZE},
+    {"email", "text", EMAIL_SIZE},
+};
+
 void serialize_row(Row *source, void *destination)
 {
     char *dest = destination;

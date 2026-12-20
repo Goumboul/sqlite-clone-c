@@ -1,6 +1,7 @@
 #ifndef QUERY_H
 #define QUERY_H
 
+#include <stdbool.h>
 #include <stdint.h>
 
 #include "repl.h"
@@ -29,12 +30,16 @@ typedef enum {
 
 typedef enum {
     QUERY_INSERT,
-    QUERY_SELECT
+    QUERY_SELECT,
+    QUERY_PRAGMA
 } QueryKind;
 
 typedef struct {
     QueryKind kind;
     Row row;
+    /* For QUERY_PRAGMA: points into the line buffer, valid while it lives. */
+    const char *pragma_name;
+    bool pragma_is_write;
 } Query;
 
 typedef void (*RowHandler)(Row *row, void *ctx);

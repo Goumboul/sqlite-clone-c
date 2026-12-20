@@ -191,6 +191,59 @@ static CompileStatus compile_insert(LineBuffer *line, Query *query)
     return COMPILE_OK;
 }
 
+/* Removes leading and trailing spaces in place and returns the first char. */
+static char *trim_spaces(char *text)
+{
+    while (isspace((unsigned char)*text)) {
+        text++;
+    }
+    size_t len = strlen(text);
+    while (len > 0 && isspace((unsigned char)text[len - 1])) {
+        len--;
+    }
+    text[len] = '\0';
+    return text;
+}
+
+static bool is_single_word(const char *text)
+{
+    return text[0] != '\0' && strcspn(text, " \t") == strlen(text);
+}
+
+static bool is_pragma_statement(const char *text)
+{
+    return strncmp(text, "pragma", 6) == 0
+           && (text[6] == '\0' || isspace((unsigned char)text[6]));
+}
+
+static CompileStatus compile_pragma(LineBuffer *line, Query *query)
+{
+    char *body = line->buffer + strlen("pragma");
+    char *equals = strchr(body, '=');
+    char *name = NULL;
+    char *value = NULL;
+
+    if (equals != NULL) {
+        *equals = '\0';
+        value = equals + 1;
+    }
+    name = trim_spaces(body);
+    if (!is_single_word(name)) {
+        return COMPILE_SYNTAX_ERROR;
+    }
+    if (value != NULL) {
+        value = trim_spaces(value);
+        if (!is_single_word(value)) {
+            return COMPILE_SYNTAX_ERROR;
+        }
+    }
+
+    query->kind = QUERY_PRAGMA;
+    query->pragma_name = name;
+    query->pragma_is_write = (value != NULL);
+    return COMPILE_OK;
+}
+
 static void trim_statement(LineBuffer *line)
 {
     char *start = line->buffer;
@@ -215,6 +268,9 @@ static void trim_statement(LineBuffer *line)
 CompileStatus compile_query(LineBuffer *line, Query *query)
 {
     trim_statement(line);
+    if (is_pragma_statement(line->buffer)) {
+        return compile_pragma(line, query);
+    }
     if (strncmp(line->buffer, "insert", 6) == 0) {
         return compile_insert(line, query);
     }

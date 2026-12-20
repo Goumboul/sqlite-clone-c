@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "pragma.h"
 #include "query.h"
 #include "repl.h"
 #include "server.h"
@@ -36,6 +37,10 @@ static void process_line(LineBuffer *line, Table *table)
     CompileStatus status = compile_query(line, &query);
     if (status != COMPILE_OK) {
         report_compile_error(status, line);
+        return;
+    }
+    if (query.kind == QUERY_PRAGMA) {
+        pragma_run(&query, table);
         return;
     }
     ExecuteResult result = execute_query(&query, table, print_row_handler, NULL);
