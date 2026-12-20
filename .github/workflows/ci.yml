@@ -21,6 +21,10 @@ jobs:
           ruby-version: '3.2'
           bundler-cache: true
 
+      # Fails if src/ casts to uint32_t * or has a function returning uint32_t *.
+      - name: Static alignment guard
+        run: make check-alignment
+
       # Builds with the project flags (-Wall -Wextra -Werror): any warning fails.
       - name: Build
         run: make re
