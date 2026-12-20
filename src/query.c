@@ -13,15 +13,15 @@ static bool cursor_points_at_key(Cursor *cursor, uint32_t key)
 {
     void *node = pager_get_page(cursor->table->pager, cursor->page_num);
 
-    return cursor->cell_num < *leaf_node_num_cells(node)
-           && *leaf_node_key(node, cursor->cell_num) == key;
+    return cursor->cell_num < leaf_node_get_num_cells(node)
+           && leaf_node_get_key(node, cursor->cell_num) == key;
 }
 
 static bool insert_fits(Cursor *cursor, Table *table)
 {
     void *node = pager_get_page(table->pager, cursor->page_num);
 
-    if (*leaf_node_num_cells(node) < LEAF_NODE_MAX_CELLS) {
+    if (leaf_node_get_num_cells(node) < LEAF_NODE_MAX_CELLS) {
         return true;
     }
     return table->pager->num_pages + btree_insert_page_budget(table)

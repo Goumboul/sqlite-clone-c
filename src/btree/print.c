@@ -25,19 +25,19 @@ static void indent(uint32_t level)
 
 static void print_leaf(void *node, uint32_t level)
 {
-    uint32_t num_keys = *leaf_node_num_cells(node);
+    uint32_t num_keys = leaf_node_get_num_cells(node);
 
     indent(level);
     printf("- leaf (size %" PRIu32 ")\n", num_keys);
     for (uint32_t i = 0; i < num_keys; i++) {
         indent(level + 1);
-        printf("- %" PRIu32 "\n", *leaf_node_key(node, i));
+        printf("- %" PRIu32 "\n", leaf_node_get_key(node, i));
     }
 }
 
 static void print_internal(Pager *pager, void *node, uint32_t level)
 {
-    uint32_t num_keys = *internal_node_num_keys(node);
+    uint32_t num_keys = internal_node_get_num_keys(node);
 
     indent(level);
     printf("- internal (size %" PRIu32 ")\n", num_keys);
@@ -47,9 +47,9 @@ static void print_internal(Pager *pager, void *node, uint32_t level)
     for (uint32_t i = 0; i < num_keys; i++) {
         print_tree(pager, internal_node_child_page(node, i), level + 1);
         indent(level + 1);
-        printf("- key %" PRIu32 "\n", *internal_node_key(node, i));
+        printf("- key %" PRIu32 "\n", internal_node_get_key(node, i));
     }
-    print_tree(pager, *internal_node_right_child(node), level + 1);
+    print_tree(pager, internal_node_get_right_child(node), level + 1);
 }
 
 void print_tree(Pager *pager, uint32_t page_num, uint32_t indentation_level)

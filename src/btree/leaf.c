@@ -7,14 +7,24 @@
 #include "btree/node.h"
 #include "btree/root.h"
 
-uint32_t *leaf_node_num_cells(void *node)
+uint32_t leaf_node_get_num_cells(void *node)
 {
-    return node_u32(node, LEAF_NODE_NUM_CELLS_OFFSET);
+    return read_u32(node, LEAF_NODE_NUM_CELLS_OFFSET);
 }
 
-uint32_t *leaf_node_next_leaf(void *node)
+void leaf_node_set_num_cells(void *node, uint32_t num_cells)
 {
-    return node_u32(node, LEAF_NODE_NEXT_LEAF_OFFSET);
+    write_u32(node, LEAF_NODE_NUM_CELLS_OFFSET, num_cells);
+}
+
+uint32_t leaf_node_get_next_leaf(void *node)
+{
+    return read_u32(node, LEAF_NODE_NEXT_LEAF_OFFSET);
+}
+
+void leaf_node_set_next_leaf(void *node, uint32_t page_num)
+{
+    write_u32(node, LEAF_NODE_NEXT_LEAF_OFFSET, page_num);
 }
 
 void *leaf_node_cell(void *node, uint32_t cell_num)
@@ -23,9 +33,14 @@ void *leaf_node_cell(void *node, uint32_t cell_num)
                    LEAF_NODE_HEADER_SIZE + cell_num * LEAF_NODE_CELL_SIZE);
 }
 
-uint32_t *leaf_node_key(void *node, uint32_t cell_num)
+uint32_t leaf_node_get_key(void *node, uint32_t cell_num)
 {
-    return leaf_node_cell(node, cell_num);
+    return read_u32(leaf_node_cell(node, cell_num), LEAF_NODE_KEY_OFFSET);
+}
+
+void leaf_node_set_key(void *node, uint32_t cell_num, uint32_t key)
+{
+    write_u32(leaf_node_cell(node, cell_num), LEAF_NODE_KEY_OFFSET, key);
 }
 
 void *leaf_node_value(void *node, uint32_t cell_num)
@@ -37,18 +52,18 @@ void initialize_leaf_node(void *node)
 {
     set_node_type(node, NODE_LEAF);
     set_node_root(node, false);
-    *leaf_node_num_cells(node) = 0;
-    *leaf_node_next_leaf(node) = 0;
+    leaf_node_set_num_cells(node, 0);
+    leaf_node_set_next_leaf(node, 0);
 }
 
 static uint32_t leaf_search_index(void *node, uint32_t key)
 {
     uint32_t low = 0;
-    uint32_t high = *leaf_node_num_cells(node);
+    uint32_t high = leaf_node_get_num_cells(node);
 
     while (low != high) {
         uint32_t mid = (low + high) / 2;
-        uint32_t key_at_mid = *leaf_node_key(node, mid);
+        uint32_t key_at_mid = leaf_node_get_key(node, mid);
 
         if (key == key_at_mid) {
             return mid;
@@ -78,7 +93,7 @@ static Cursor *new_cursor(Table *table, uint32_t page_num)
 Cursor *leaf_node_find(Table *table, uint32_t page_num, uint32_t key)
 {
     void *node = pager_get_page(table->pager, page_num);
-    uint32_t num_cells = *leaf_node_num_cells(node);
+    uint32_t num_cells = leaf_node_get_num_cells(node);
     uint32_t cell_num = leaf_search_index(node, key);
 
     Cursor *cursor = new_cursor(table, page_num);
@@ -90,7 +105,7 @@ Cursor *leaf_node_find(Table *table, uint32_t page_num, uint32_t key)
 static void leaf_write_cell(void *node, uint32_t cell_num, uint32_t key,
                             Row *value)
 {
-    *leaf_node_key(node, cell_num) = key;
+    leaf_node_set_key(node, cell_num, key);
     serialize_row(value, leaf_node_value(node, cell_num));
 }
 
@@ -115,7 +130,7 @@ static void leaf_distribute_cells(void *old_node, void *new_node,
 static void leaf_split_update_parent(Table *table, void *old_node,
                                      uint32_t old_max, uint32_t new_page)
 {
-    uint32_t parent_page = *node_parent(old_node);
+    uint32_t parent_page = node_get_parent(old_node);
     void *parent = pager_get_page(table->pager, parent_page);
 
     update_internal_node_key(parent, old_max,
@@ -133,14 +148,14 @@ static void leaf_node_split_and_insert(Cursor *cursor, uint32_t key,
     void *new_node = pager_get_page(table->pager, new_page);
 
     initialize_leaf_node(new_node);
-    *node_parent(new_node) = *node_parent(old_node);
-    *leaf_node_next_leaf(new_node) = *leaf_node_next_leaf(old_node);
-    *leaf_node_next_leaf(old_node) = new_page;
+    node_set_parent(new_node, node_get_parent(old_node));
+    leaf_node_set_next_leaf(new_node, leaf_node_get_next_leaf(old_node));
+    leaf_node_set_next_leaf(old_node, new_page);
 
     leaf_distribute_cells(old_node, new_node, (int32_t)cursor->cell_num, key,
                           value);
-    *leaf_node_num_cells(old_node) = LEAF_NODE_LEFT_SPLIT_COUNT;
-    *leaf_node_num_cells(new_node) = LEAF_NODE_RIGHT_SPLIT_COUNT;
+    leaf_node_set_num_cells(old_node, LEAF_NODE_LEFT_SPLIT_COUNT);
+    leaf_node_set_num_cells(new_node, LEAF_NODE_RIGHT_SPLIT_COUNT);
 
     if (is_node_root(old_node)) {
         create_new_root(table, new_page);
@@ -151,7 +166,7 @@ static void leaf_node_split_and_insert(Cursor *cursor, uint32_t key,
 
 static void leaf_shift_cells_right(void *node, uint32_t cell_num)
 {
-    for (uint32_t i = *leaf_node_num_cells(node); i > cell_num; i--) {
+    for (uint32_t i = leaf_node_get_num_cells(node); i > cell_num; i--) {
         memcpy(leaf_node_cell(node, i), leaf_node_cell(node, i - 1),
                LEAF_NODE_CELL_SIZE);
     }
@@ -161,12 +176,12 @@ void leaf_node_insert(Cursor *cursor, uint32_t key, Row *value)
 {
     void *node = pager_get_page(cursor->table->pager, cursor->page_num);
 
-    if (*leaf_node_num_cells(node) >= LEAF_NODE_MAX_CELLS) {
+    if (leaf_node_get_num_cells(node) >= LEAF_NODE_MAX_CELLS) {
         leaf_node_split_and_insert(cursor, key, value);
         return;
     }
 
     leaf_shift_cells_right(node, cursor->cell_num);
-    *leaf_node_num_cells(node) += 1;
+    leaf_node_set_num_cells(node, leaf_node_get_num_cells(node) + 1);
     leaf_write_cell(node, cursor->cell_num, key, value);
 }
