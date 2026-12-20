@@ -1,6 +1,7 @@
 #ifndef ROW_H
 #define ROW_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 #define COLUMN_USERNAME_SIZE (32)
@@ -21,6 +22,15 @@ typedef struct {
 #define EMAIL_OFFSET (USERNAME_OFFSET + USERNAME_SIZE)
 
 #define ROW_SIZE (ID_SIZE + USERNAME_SIZE + EMAIL_SIZE)
+
+typedef struct {
+    const char *name;
+    const char *type;
+    size_t size;
+} ColumnInfo;
+
+#define COLUMN_COUNT (3)
+extern const ColumnInfo COLUMNS[COLUMN_COUNT];
 
 void serialize_row(Row *source, void *destination);
 void deserialize_row(void *source, Row *destination);
