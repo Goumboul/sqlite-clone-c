@@ -1,5 +1,7 @@
 # sqlite-clone-c
 
+[![CI](https://github.com/Goumboul/sqlite-clone-c/actions/workflows/ci.yml/badge.svg)](https://github.com/Goumboul/sqlite-clone-c/actions/workflows/ci.yml)
+
 A small SQLite-like database written from scratch in C: a REPL, a tiny SQL front-end, a pager that persists 4 KB pages to disk, and a **B+ tree** that keeps rows sorted by primary key, with leaf and internal node splitting.
 
 Built by following [Let's Build a Simple Database](https://cstack.github.io/db_tutorial/), then restructured into separate modules (REPL, query, table, pager, B-tree).
