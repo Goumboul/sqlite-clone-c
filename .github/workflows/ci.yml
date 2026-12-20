@@ -1,0 +1,81 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  # Job name is a required status check: keep it in sync with branch rules.
+  build-and-test:
+    name: build-and-test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.2'
+          bundler-cache: true
+
+      # Builds with the project flags (-Wall -Wextra -Werror): any warning fails.
+      - name: Build
+        run: make re
+
+      - name: RSpec on the normal binary
+        run: make test
+
+  # Job name is a required status check: keep it in sync with branch rules.
+  sanitizers:
+    name: sanitizers
+    runs-on: ubuntu-latest
+    env:
+      REPORT_DIR: ${{ runner.temp }}/sanitizer-reports
+      # Every sanitized process in this job (RSpec and the smoke run) writes
+      # its ASan/LeakSanitizer reports to files under REPORT_DIR.
+      ASAN_OPTIONS: detect_leaks=1:log_path=${{ runner.temp }}/sanitizer-reports/asan
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.2'
+          bundler-cache: true
+
+      - name: Build with AddressSanitizer and UBSan
+        run: make asan
+
+      - name: Prepare the sanitizer report directory
+        run: mkdir -p "$REPORT_DIR"
+
+      # A failing ASan report does not necessarily fail RSpec, so the last step
+      # checks the report files and fails the job on any ASan or leak report.
+      - name: RSpec on the sanitizer binary
+        env:
+          DB_BIN: ./db-asan
+        run: bundle exec rspec test/
+
+      # TODO: UBSan is informational for now. It does not stop the job because
+      # the unaligned uint32_t accesses in the existing page layout are still
+      # there (separate PR). Once they are fixed, add
+      # -fno-sanitize-recover=undefined to the asan target and make this step
+      # blocking too.
+      - name: UBSan output (informational)
+        run: |
+          printf 'insert 1 a a@x\ninsert 2 b b@x\nselect\n.exit\n' \
+            | UBSAN_OPTIONS=print_stacktrace=1 ./db-asan "$RUNNER_TEMP/ubsan-smoke.db" || true
+
+      - name: Fail on ASan or leak reports
+        if: always()
+        run: |
+          shopt -s nullglob
+          reports=("$REPORT_DIR"/asan.*)
+          if (( ${#reports[@]} > 0 )); then
+            echo "::error::AddressSanitizer or LeakSanitizer reported errors:"
+            cat "${reports[@]}"
+            exit 1
+          fi
+          echo "No ASan or LeakSanitizer report."
