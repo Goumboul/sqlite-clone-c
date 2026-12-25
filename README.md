@@ -54,6 +54,41 @@ make asan       # same binary with ASan and UBSan
 
 `.constants` prints the on-disk layout (293-byte rows, 13 rows per leaf).
 
+## Using psql
+
+`--serve` exposes the same table over the PostgreSQL wire protocol on `127.0.0.1`. The simple query protocol is implemented: `insert`, `select` and empty queries. There is no authentication, so any user name is accepted.
+
+```
+$ ./db --serve 25432 mydb.db &
+$ psql -X -h 127.0.0.1 -p 25432 -U lucca -d lucca <<'SQL'
+insert 1 lucca lucca@example.com;
+insert 2 eren eren@example.com;
+select;
+insert 1 dup dup@example.com;
+selec;
+pragma page_size;
+select;
+SQL
+INSERT 0 1
+INSERT 0 1
+ id | username |       email       
+----+----------+-------------------
+  1 | lucca    | lucca@example.com
+  2 | eren     | eren@example.com
+(2 rows)
+
+ERROR:  duplicate key value violates unique constraint
+ERROR:  syntax error
+ERROR:  pragma is not supported over the wire
+ id | username |       email       
+----+----------+-------------------
+  1 | lucca    | lucca@example.com
+  2 | eren     | eren@example.com
+(2 rows)
+```
+
+Errors carry a SQLSTATE: `23505` for a duplicate key, `42601` for a syntax error, `22001` and `22003` for values that do not fit, `54000` when the table is full, and `0A000` for pragmas and the extended query protocol, which are not supported. The connection stays open after an error. `id` is sent as `int8`, so keys up to `4294967295` come back unchanged; the other columns are `text`.
+
 ## Limits
 
 It's a learning project. One hardcoded table `(id, username, email)`, only `insert` and a full `select`, at most 100 pages per file, and no journal: a crash before `.exit` loses data. Internal nodes are capped at 3 keys on purpose, so splits are easy to test.
