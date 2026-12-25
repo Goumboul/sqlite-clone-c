@@ -89,9 +89,18 @@ ERROR:  pragma is not supported over the wire
 
 Errors carry a SQLSTATE: `23505` for a duplicate key, `42601` for a syntax error, `22001` and `22003` for values that do not fit, `54000` when the table is full, and `0A000` for pragmas and the extended query protocol, which are not supported. The connection stays open after an error. `id` is sent as `int8`, so keys up to `4294967295` come back unchanged; the other columns are `text`.
 
+## Stopping the server
+
+Pages are written to the file only when the table is closed. A clean stop does that: `SIGINT`, `SIGTERM` or `SIGHUP` drops any connected client, closes the table and exits with status 0. A crash or `kill -9` skips the close, so every row written since the last clean stop is lost.
+
+```
+$ kill -TERM $(pgrep -f 'db --serve')    # saves the data
+$ kill -9 $(pgrep -f 'db --serve')       # loses the data since the last clean stop
+```
+
 ## Limits
 
-It's a learning project. One hardcoded table `(id, username, email)`, only `insert` and a full `select`, at most 100 pages per file, and no journal: a crash before `.exit` loses data. Internal nodes are capped at 3 keys on purpose, so splits are easy to test.
+It's a learning project. One hardcoded table `(id, username, email)`, only `insert` and a full `select`, at most 100 pages per file, and no journal: a crash or `kill -9` loses everything since the last clean stop. Internal nodes are capped at 3 keys on purpose, so splits are easy to test.
 
 ## Next
 

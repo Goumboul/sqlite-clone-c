@@ -424,4 +424,49 @@ describe 'server' do
       end
     end
   end
+
+  describe 'shutdown' do
+    def pg_connect(port)
+      PG.connect(host: '127.0.0.1', port: port, user: 'tester', dbname: 'test',
+                 sslmode: 'disable', gssencmode: 'disable')
+    end
+
+    def stop_with(pid, signal)
+      Process.kill(signal, pid)
+      Process.wait2(pid)[1]
+    end
+
+    # Inserts one row, stops the server with `signal`, starts it again on the
+    # same file and returns the exit status and the rows that come back.
+    def insert_then_restart(signal)
+      log = File.join(@dir, 'server.log')
+      port = free_port
+      pid = spawn_server(port, log)
+      connect(port).close
+      conn = pg_connect(port)
+      conn.exec('insert 1 lucca lucca@example.com')
+      conn.close
+      status = stop_with(pid, signal)
+
+      port = free_port
+      pid = spawn_server(port, log)
+      begin
+        connect(port).close
+        conn = pg_connect(port)
+        ntuples = conn.exec('select').ntuples
+        conn.close
+      ensure
+        stop(pid)
+      end
+      [status, ntuples]
+    end
+
+    %w[TERM HUP].each do |signal|
+      it "saves the data and exits 0 on SIG#{signal}" do
+        status, ntuples = insert_then_restart(signal)
+        expect(status.exitstatus).to eq(0)
+        expect(ntuples).to eq(1)
+      end
+    end
+  end
 end

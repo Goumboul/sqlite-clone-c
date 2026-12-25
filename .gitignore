@@ -4,3 +4,4 @@ db-asan
 build/
 vendor/
 .bundle/
+/*.db
