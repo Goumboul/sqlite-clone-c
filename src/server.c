@@ -36,6 +36,8 @@ static bool install_signal_handlers(void)
     sigemptyset(&ignore.sa_mask);
 
     if (sigaction(SIGINT, &stop, NULL) == -1
+        || sigaction(SIGTERM, &stop, NULL) == -1
+        || sigaction(SIGHUP, &stop, NULL) == -1
         || sigaction(SIGPIPE, &ignore, NULL) == -1) {
         perror("sigaction");
         return false;
