@@ -122,7 +122,7 @@ describe 'server' do
       conn = PG.connect(host: '127.0.0.1', port: port, user: 'tester',
                         dbname: 'test', sslmode: 'disable', gssencmode: 'disable')
       expect(conn.parameter_status('server_version')).to eq('14.0 (sqlite-clone-c)')
-      expect { conn.exec('select') }.to raise_error(PG::FeatureNotSupported)
+      expect(conn.exec('select').cmd_status).to eq('SELECT 0')
     ensure
       conn&.close
       stop(pid)
@@ -243,6 +243,184 @@ describe 'server' do
     it 'rejects bytes after the end of the parameter list with SQLSTATE 08P01' do
       with_server do |port, _log|
         expect_rejected(port, "user\0lucca\0\0XX", '08P01')
+      end
+    end
+  end
+
+  describe 'simple query' do
+    def pg_connect(port)
+      PG.connect(host: '127.0.0.1', port: port, user: 'tester', dbname: 'test',
+                 sslmode: 'disable', gssencmode: 'disable')
+    end
+
+    def with_server
+      port = free_port
+      log = File.join(@dir, 'server.log')
+      pid = spawn_server(port, log)
+      connect(port).close
+      begin
+        yield port, log
+      ensure
+        stop(pid)
+      end
+    end
+
+    def with_pg
+      with_server do |port, log|
+        conn = pg_connect(port)
+        begin
+          yield conn, port, log
+        ensure
+          conn.close
+        end
+      end
+    end
+
+    def frame(type, payload)
+      [type].pack('a') + [payload.bytesize + 4].pack('N') + payload.b
+    end
+
+    def read_message(socket)
+      type = socket.read(1)
+      length = socket.read(4).unpack1('N')
+      [type, socket.read(length - 4)]
+    end
+
+    # Raw startup handshake; returns the socket once ReadyForQuery arrived.
+    def open_session(port)
+      body = [196608].pack('N') + "user\0lucca\0\0".b
+      socket = connect(port)
+      socket.write([body.bytesize + 4].pack('N') + body)
+      loop do
+        type, = read_message(socket)
+        break socket if type == 'Z'
+      end
+    end
+
+    it 'returns no rows and the column names for select on an empty table' do
+      with_pg do |conn, _port, _log|
+        result = conn.exec('select')
+        expect(result.ntuples).to eq(0)
+        expect(result.fields).to eq(%w[id username email])
+        expect(result.cmd_status).to eq('SELECT 0')
+      end
+    end
+
+    it 'returns every row in key order across several leaves' do
+      with_pg do |conn, _port, _log|
+        100.times do |i|
+          expect(conn.exec("insert #{i + 1} user#{i} user#{i}@example.com").cmd_status)
+            .to eq('INSERT 0 1')
+        end
+        result = conn.exec('select')
+        expect(result.column_values(0)).to eq((1..100).map(&:to_s))
+        expect(result.getvalue(99, 1)).to eq('user99')
+        expect(result.cmd_status).to eq('SELECT 100')
+      end
+    end
+
+    it 'sends id as int8 above 2^31 and the other columns as text' do
+      with_pg do |conn, _port, _log|
+        conn.exec('insert 2147483648 low low@example.com')
+        conn.exec('insert 4294967295 max max@example.com')
+        result = conn.exec('select')
+        expect(result.column_values(0)).to eq(%w[2147483648 4294967295])
+        expect(result.ftype(0)).to eq(20)
+        expect(result.ftype(1)).to eq(25)
+        expect(result.ftype(2)).to eq(25)
+      end
+    end
+
+    it 'reports a duplicate key with 23505 and keeps the connection usable' do
+      with_pg do |conn, _port, _log|
+        conn.exec('insert 1 a a@example.com')
+        expect { conn.exec('insert 1 b b@example.com') }.to raise_error(PG::UniqueViolation)
+        result = conn.exec('select')
+        expect(result.ntuples).to eq(1)
+        expect(result.getvalue(0, 1)).to eq('a')
+      end
+    end
+
+    it 'reports a syntax error with 42601 and keeps the connection usable' do
+      with_pg do |conn, _port, _log|
+        expect { conn.exec('bogus') }.to raise_error(PG::SyntaxError)
+        expect(conn.exec('select').cmd_status).to eq('SELECT 0')
+      end
+    end
+
+    it 'reports a too long username with 22001' do
+      with_pg do |conn, _port, _log|
+        expect { conn.exec("insert 1 #{'u' * 33} a@example.com") }
+          .to raise_error(PG::StringDataRightTruncation)
+      end
+    end
+
+    it 'reports a negative id with 22003' do
+      with_pg do |conn, _port, _log|
+        expect { conn.exec('insert -1 a a@example.com') }
+          .to raise_error(PG::NumericValueOutOfRange)
+      end
+    end
+
+    it 'answers an empty query with EmptyQueryResponse' do
+      with_pg do |conn, _port, _log|
+        expect(conn.exec('').result_status).to eq(PG::PGRES_EMPTY_QUERY)
+      end
+    end
+
+    it 'refuses pragma with 0A000 and keeps the connection usable' do
+      with_pg do |conn, _port, _log|
+        expect { conn.exec('pragma page_size') }.to raise_error(PG::FeatureNotSupported)
+        expect(conn.exec('select').cmd_status).to eq('SELECT 0')
+      end
+    end
+
+    it 'refuses the extended protocol with 0A000 and recovers at Sync' do
+      with_pg do |conn, _port, _log|
+        expect { conn.exec_params('select', []) }.to raise_error(PG::FeatureNotSupported)
+        expect(conn.exec('select').cmd_status).to eq('SELECT 0')
+      end
+    end
+
+    it 'rejects a Query message without a final NUL with 08P01' do
+      with_server do |port, _log|
+        socket = open_session(port)
+        socket.write(frame('Q', 'select'))
+        type, body = read_message(socket)
+        expect(type).to eq('E')
+        expect(body).to include("C08P01\0")
+        expect(read_message(socket)[0]).to eq('Z')
+        socket.close
+      end
+    end
+
+    it 'rejects a Query message with an embedded NUL with 08P01' do
+      with_server do |port, _log|
+        socket = open_session(port)
+        socket.write(frame('Q', "se\0lect\0"))
+        type, body = read_message(socket)
+        expect(type).to eq('E')
+        expect(body).to include("C08P01\0")
+        expect(read_message(socket)[0]).to eq('Z')
+        socket.close
+      end
+    end
+
+    it 'survives a client that disconnects during a select' do
+      with_server do |port, log|
+        conn = pg_connect(port)
+        200.times { |i| conn.exec("insert #{i + 1} user#{i} user#{i}@example.com") }
+        conn.close
+
+        socket = open_session(port)
+        socket.write(frame('Q', "select\0"))
+        sleep 0.1
+        socket.setsockopt(Socket::SOL_SOCKET, Socket::SO_LINGER, [1, 0].pack('ii'))
+        socket.close
+
+        conn = pg_connect(port)
+        expect(conn.exec('select').ntuples).to eq(200)
+        conn.close
       end
     end
   end
