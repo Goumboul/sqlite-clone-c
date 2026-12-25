@@ -77,7 +77,7 @@ static int create_listening_socket(uint16_t port)
     return fd;
 }
 
-static void accept_clients(int listen_fd)
+static void accept_clients(int listen_fd, Table *table)
 {
     while (!stop_requested) {
         int client_fd = accept(listen_fd, NULL, NULL);
@@ -89,7 +89,7 @@ static void accept_clients(int listen_fd)
             continue;
         }
         fprintf(stderr, "client connected\n");
-        pg_handle_connection(client_fd);
+        pg_handle_connection(client_fd, table);
         fprintf(stderr, "client disconnected\n");
         close(client_fd);
     }
@@ -108,7 +108,7 @@ int server_run(uint16_t port, Table *table)
         return EXIT_FAILURE;
     }
 
-    accept_clients(listen_fd);
+    accept_clients(listen_fd, table);
     close(listen_fd);
     return table_close(table) ? EXIT_SUCCESS : EXIT_FAILURE;
 }
